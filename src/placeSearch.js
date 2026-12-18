@@ -201,7 +201,7 @@ async function validatedAddressFallback(signals,target){
   if(!expected.street&&!expected.postcode)return null;
   const queries=uniq([b.fullAddress,...signals.addresses,[[expected.street,expected.house].filter(Boolean).join(" "),[expected.postcode,expected.city].filter(Boolean).join(" ")].filter(Boolean).join(", ")]).filter(Boolean);
   const candidates=[];
-  for(const query of queries.slice(0,4))for(const poland of[true,false]){
+  for(const query of queries.slice(0,4))for(const poland of(polishContext(signals)?[true]:[true,false])){
     const hits=await nominatim(query,poland);
     for(const h of hits){
       const a=h.address||{},item={name:b.name||signals.names[0]||officialName(h)||"Место",address:officialAddress(h),city:a.city||a.town||a.village||a.municipality||"",lat:Number(h.lat),lng:Number(h.lon),country:a.country_code||"",type:"address",_addressParts:{street:a.road||a.pedestrian||a.square||a.neighbourhood||"",house:a.house_number||"",postcode:a.postcode||"",city:a.city||a.town||a.village||a.municipality||""}};
@@ -214,9 +214,10 @@ async function validatedAddressFallback(signals,target){
 }
 async function businessSearchSources(query,poland,signals){
   const out=[];
-  const photonHits=await photon(query,poland);
+  // Run independent providers together; this keeps the phone flow from waiting
+  // for two sequential network timeouts for every query.
+  const [photonHits,nomHits]=await Promise.all([photon(query,poland),nominatim(query,poland)]);
   out.push(...photonHits.map(f=>photonCandidate(f,signals,poland)));
-  const nomHits=await nominatim(query,poland);
   for(const h of nomHits){
     const a=h.address||{},name=officialName(h)||signals.business?.name||signals.names[0]||"",address=officialAddress(h),city=a.city||a.town||a.village||a.municipality||"";
     out.push({name,address,city,lat:Number(h.lat),lng:Number(h.lon),country:a.country_code||"",type:h.type||h.class||"",nameMatch:Math.max(...signals.names.map(value=>nameStrength(value,name,address)),0),addressMatch:Math.max(0,...signals.addresses.map(value=>similarity(value,address))),_addressParts:{street:a.road||a.pedestrian||a.square||a.neighbourhood||"",house:a.house_number||"",postcode:a.postcode||"",city},score:0});
