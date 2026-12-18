@@ -13,7 +13,17 @@ const seed=[
  {id:1,name:"Łazienki Królewskie",address:"Agrykola 1, Warszawa",status:"want",isFood:false,note:"",city:"Warszawa",lat:52.2152,lng:21.0351},
  {id:2,name:"Muzeum Neonów",address:"Mińska 25, Warszawa",status:"visited",isFood:false,note:"",city:"Warszawa",lat:52.2501,lng:21.0547},
 ];
-async function imageVariants(file,max=1800){const b=await createImageBitmap(file),scale=Math.min(2,max/b.width),c=document.createElement("canvas");c.width=Math.round(b.width*scale);c.height=Math.round(b.height*scale);const x=c.getContext("2d");x.drawImage(b,0,0,c.width,c.height);b.close();const enhanced=document.createElement("canvas");enhanced.width=c.width;enhanced.height=c.height;const ex=enhanced.getContext("2d");ex.filter="grayscale(1) contrast(1.4)";ex.drawImage(c,0,0);const toBlob=canvas=>new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.94));return[await toBlob(c),await toBlob(enhanced)]}
+async function imageVariants(file,max=1800){
+ const bitmap=await createImageBitmap(file),scale=Math.min(2,max/bitmap.width),canvas=document.createElement("canvas");
+ canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+ const context=canvas.getContext("2d");context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+ const enhanced=document.createElement("canvas");enhanced.width=canvas.width;enhanced.height=canvas.height;
+ const enhancedContext=enhanced.getContext("2d");enhancedContext.filter="grayscale(1) contrast(1.4)";enhancedContext.drawImage(canvas,0,0);
+ const fallback=document.createElement("canvas");fallback.width=canvas.width;fallback.height=canvas.height;
+ const fallbackContext=fallback.getContext("2d");fallbackContext.filter="grayscale(1) contrast(2.1) brightness(1.08)";fallbackContext.drawImage(canvas,0,0);
+ const toBlob=source=>new Promise(resolve=>source.toBlob(resolve,"image/jpeg",.94));
+ return{standard:[await toBlob(canvas),await toBlob(enhanced)],fallback:await toBlob(fallback)};
+}
 async function preview(file){const b=await createImageBitmap(file),s=Math.min(1,480/b.width),c=document.createElement("canvas");c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext("2d").drawImage(b,0,0,c.width,c.height);b.close();return c.toDataURL("image/jpeg",.58)}
 
 function tsvAwareOCRText(data){
@@ -83,7 +93,36 @@ export default function App(){
  const pal=dark?{app:"#090b16",chrome:"#111421",panel:"#151927",glass:"#151927f5",text:"#f7f8ff",muted:"#aab0c2",line:"#ffffff1a",soft:"#ffffff12"}:{app:"#eef1f7",chrome:"#fff",panel:"#fff",glass:"#fffffff5",text:"#182033",muted:"#667085",line:"#252f481c",soft:"#f2f4f8"};
  const closeAll=()=>{setEditOpen(false);setAddOpen(false);setManualOpen(false);setCandidateOpen(false)},switchTab=t=>{closeAll();setSelected(null);setTab(t)},openEdit=p=>{setSelected(p);setEdit({...p});setEditOpen(true)},saveEdit=()=>{setPlaces(a=>a.map(p=>p.id===selected.id?{...p,...edit}:p));setSelected({...selected,...edit});setEditOpen(false)},del=id=>{setPlaces(a=>a.filter(p=>p.id!==id));if(selected?.id===id)setSelected(null)};
  const choose=c=>{const p={id:Date.now(),name:c.name,address:c.address,city:c.city,note:"",status:pending.status||"want",isFood:pending.isFood,lat:c.lat,lng:c.lng,screenshot:pending.screenshot};setPlaces(a=>[...a,p]);setSelected(p);setCandidateOpen(false);setTab("map")};
- const processImage=async e=>{const file=e.target.files?.[0];if(!file)return;setProcessing(true);setError("");setProgress(0);try{setStage("Считываю скриншот");const pv=await preview(file),images=await imageVariants(file);let passIndex=0;const worker=await createWorker(["eng","pol","rus","ukr"],undefined,{logger:m=>m.status==="recognizing text"&&setProgress(Math.min(99,Math.round(((passIndex+(m.progress||0))/images.length)*100)))});const runs=[];try{for(let i=0;i<images.length;i++){passIndex=i;const result=await worker.recognize(images[i],{}, {text:true,tsv:true}),text=tsvAwareOCRText(result.data),signals=extractSignals(text),addressEvidence=signals.business?.complete?40:signals.addresses.some(a=>/\d/.test(a))?24:0,quality=(Number(result.data.confidence)||0)*.35+Math.min(signals.names.length,4)*7+addressEvidence+(signals.rule?12:0);runs.push({signals,text,quality})}}finally{await worker.terminate()}const sig=mergeOCRSignals(runs);if(!sig||(!sig.names.length&&!sig.addresses.length&&!sig.coords))throw Error("Не удалось распознать название, адрес или координаты");setStage("Ищу найденное место");setProgress(90);const list=await findCandidates(sig);if(!list.length)throw Error("По распознанному названию и адресу место не найдено");setProgress(100);setPending({screenshot:pv,isFood:sig.isFood,status:"want"});setCandidates(list);setCandidateOpen(true);setAddOpen(false)}catch(x){setError(x.message||"Ошибка распознавания")}finally{setProcessing(false);e.target.value=""}};
+ const processImage=async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  const started=performance.now();setProcessing(true);setError("");setProgress(0);setStage("Считываю скриншот");
+  try{
+   const pv=await preview(file),images=await imageVariants(file),runs=[];let passIndex=0,totalPasses=2;
+   const worker=await createWorker(["eng","pol","rus","ukr"],undefined,{logger:m=>m.status==="recognizing text"&&setProgress(Math.min(99,Math.round(((passIndex+(m.progress||0))/totalPasses)*100)))});
+   let sig;
+   try{
+    for(let i=0;i<images.standard.length;i++){
+     passIndex=i;
+     const result=await worker.recognize(images.standard[i],{}, {text:true,tsv:true}),text=tsvAwareOCRText(result.data),signals=extractSignals(text),addressEvidence=signals.business?.complete?40:signals.addresses.some(a=>/\\d/.test(a))?24:0,quality=(Number(result.data.confidence)||0)*.35+Math.min(signals.names.length,4)*7+addressEvidence+(signals.rule?12:0);
+     runs.push({signals,text,quality});
+    }
+    sig=mergeOCRSignals(runs);
+    if(sig&&!sig.business?.complete&&!sig.rule&&!sig.coords){
+     setStage("Улучшаю контраст текста");totalPasses=3;passIndex=2;
+     const result=await worker.recognize(images.fallback,{}, {text:true,tsv:true}),text=tsvAwareOCRText(result.data),signals=extractSignals(text),addressEvidence=signals.business?.complete?40:signals.addresses.some(a=>/\\d/.test(a))?24:0,quality=(Number(result.data.confidence)||0)*.35+Math.min(signals.names.length,4)*7+addressEvidence+(signals.rule?12:0);
+     runs.push({signals,text,quality});sig=mergeOCRSignals(runs);
+    }
+   }finally{await worker.terminate()}
+   window.__followScopeLastRun={fileName:file.name,ocrRuns:runs.map(({signals,text,quality})=>({signals,text,quality})),signals:sig,status:"searching",elapsedMs:Math.round(performance.now()-started)};
+   if(!sig||(!sig.names.length&&!sig.addresses.length&&!sig.coords))throw Error("Не удалось распознать название, адрес или координаты");
+   setStage("Ищу найденное место");setProgress(90);
+   const list=await findCandidates(sig);
+   window.__followScopeLastRun={...window.__followScopeLastRun,candidates:list,status:list.length?"found":"not-found",elapsedMs:Math.round(performance.now()-started)};
+   if(!list.length)throw Error("По распознанному названию и адресу место не найдено");
+   setProgress(100);setPending({screenshot:pv,isFood:sig.isFood,status:"want"});setCandidates(list);setCandidateOpen(true);setAddOpen(false);
+  }catch(x){if(window.__followScopeLastRun)window.__followScopeLastRun={...window.__followScopeLastRun,status:"error",error:x.message,elapsedMs:Math.round(performance.now()-started)};setError(x.message||"Ошибка распознавания")}
+  finally{setProcessing(false);e.target.value=""}
+ };
  const longPress=async ll=>{setManual({name:"",address:"",note:"",status:"want",isFood:false,lat:ll.lat,lng:ll.lng});setManualOpen(true);try{const r=await reverse(ll.lat,ll.lng);setManual(m=>({...m,address:r.address,city:r.city}))}catch{}},saveManual=()=>{if(!manual.name.trim())return;const p={...manual,id:Date.now()};setPlaces(a=>[...a,p]);setSelected(p);setManualOpen(false)},locate=()=>navigator.geolocation?.getCurrentPosition(({coords})=>{setSelected(null);mapRef.current?.flyTo([coords.latitude,coords.longitude],16)});
  const route=()=>selected&&window.open(`https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lng}`,"_blank"),exportData=()=>{const b=new Blob([JSON.stringify({places},null,2)],{type:"application/json"}),u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download="places.json";a.click();URL.revokeObjectURL(u)},importData=async e=>{try{const x=JSON.parse(await e.target.files[0].text()),a=Array.isArray(x)?x:x.places;if(Array.isArray(a))setPlaces(a)}catch{}e.target.value=""};
  const Chip=({on,click,children})=><button onClick={click} className="h-9 whitespace-nowrap rounded-xl px-3 text-sm font-semibold" style={on?{background:gradient,color:"white"}:{background:pal.soft,color:pal.muted}}>{children}</button>,hidden=editOpen||addOpen||manualOpen||candidateOpen;
