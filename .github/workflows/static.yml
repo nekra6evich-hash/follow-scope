@@ -1,4 +1,5 @@
 name: Deploy FollowScope to GitHub Pages
+# Keep the preview path in sync with the OCR feature branch.
 
 on:
   push:
