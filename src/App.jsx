@@ -103,13 +103,13 @@ export default function App(){
    try{
     for(let i=0;i<images.standard.length;i++){
      passIndex=i;
-     const result=await worker.recognize(images.standard[i],{}, {text:true,tsv:true}),text=tsvAwareOCRText(result.data),signals=extractSignals(text),addressEvidence=signals.business?.complete?40:signals.addresses.some(a=>/\\d/.test(a))?24:0,quality=(Number(result.data.confidence)||0)*.35+Math.min(signals.names.length,4)*7+addressEvidence+(signals.rule?12:0);
+     const result=await worker.recognize(images.standard[i],{}, {text:true,tsv:true}),text=tsvAwareOCRText(result.data),signals=extractSignals(text),addressEvidence=signals.business?.complete?40:signals.addresses.some(a=>/\d/.test(a))?24:0,quality=(Number(result.data.confidence)||0)*.35+Math.min(signals.names.length,4)*7+addressEvidence+(signals.rule?12:0);
      runs.push({signals,text,quality});
     }
     sig=mergeOCRSignals(runs);
     if(sig&&!sig.business?.complete&&!sig.rule&&!sig.coords){
      setStage("Улучшаю контраст текста");totalPasses=3;passIndex=2;
-     const result=await worker.recognize(images.fallback,{}, {text:true,tsv:true}),text=tsvAwareOCRText(result.data),signals=extractSignals(text),addressEvidence=signals.business?.complete?40:signals.addresses.some(a=>/\\d/.test(a))?24:0,quality=(Number(result.data.confidence)||0)*.35+Math.min(signals.names.length,4)*7+addressEvidence+(signals.rule?12:0);
+     const result=await worker.recognize(images.fallback,{}, {text:true,tsv:true}),text=tsvAwareOCRText(result.data),signals=extractSignals(text),addressEvidence=signals.business?.complete?40:signals.addresses.some(a=>/\d/.test(a))?24:0,quality=(Number(result.data.confidence)||0)*.35+Math.min(signals.names.length,4)*7+addressEvidence+(signals.rule?12:0);
      runs.push({signals,text,quality});sig=mergeOCRSignals(runs);
     }
    }finally{await worker.terminate()}
