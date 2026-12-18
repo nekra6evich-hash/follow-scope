@@ -20,7 +20,7 @@ export function mergeOCRSignals(runs) {
     || null;
   return {
     ...primary,
-    names: unique([business?.name, ...signals.flatMap(item => item.names || [])]),
+    names: unique([business?.name, ...signals.flatMap(item => item.rule?.names || []), ...signals.flatMap(item => item.names || [])]),
     addresses: unique([...signals.flatMap(item => item.addresses || []), ...signals.map(item => item.business?.fullAddress)]),
     city: business?.city || signals.find(item => item.city)?.city || "",
     coords: signals.find(item => item.coords)?.coords || null,
