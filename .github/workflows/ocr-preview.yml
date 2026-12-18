@@ -1,0 +1,63 @@
+name: Preview OCR branch
+
+on:
+  push:
+    branches:
+      - improve/ocr-multilingual-2026-12-18
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-preview
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: source-main
+      - name: Checkout preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: improve/ocr-multilingual-2026-12-18
+          path: source-preview
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build main site
+        run: |
+          cd source-main
+          npm ci
+          npm run build
+      - name: Build OCR preview
+        run: |
+          cd source-preview
+          npm ci
+          npm run build -- --base /follow-scope/preview/
+      - name: Combine site and preview
+        run: |
+          mkdir -p site/preview
+          cp -R source-main/dist/. site/
+          cp -R source-preview/dist/. site/preview/
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}preview/
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy preview and main site
+        id: deployment
+        uses: actions/deploy-pages@v4
