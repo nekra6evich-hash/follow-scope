@@ -1,0 +1,68 @@
+name: Deploy recognition preview
+
+on:
+  push:
+    branches:
+      - improve/phone-first-recognition
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main site
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-source
+      - name: Checkout recognition branch
+        uses: actions/checkout@v4
+        with:
+          ref: improve/phone-first-recognition
+          path: preview-source
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            main-source/package-lock.json
+            preview-source/package-lock.json
+      - name: Install main dependencies
+        working-directory: main-source
+        run: npm ci
+      - name: Build unchanged main site
+        working-directory: main-source
+        run: npm run build -- --outDir ../site
+      - name: Install preview dependencies
+        working-directory: preview-source
+        run: npm ci
+      - name: Test and build recognition preview
+        working-directory: preview-source
+        run: |
+          npm test
+          npm run build -- --base /follow-scope/preview/ --outDir ../site/preview
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./site
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}preview/
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy recognition preview
+        id: deployment
+        uses: actions/deploy-pages@v4
