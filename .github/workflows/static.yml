@@ -35,13 +35,31 @@ jobs:
       - name: Build FollowScope
         run: npm run build
 
+      - name: Checkout OCR preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: improve/ocr-multilingual-2026-12-18
+          path: source-preview
+
+      - name: Build OCR preview
+        run: |
+          cd source-preview
+          npm ci
+          npm run build -- --base /follow-scope/preview/
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+
+      - name: Combine main site and preview
+        run: |
+          mkdir -p site/preview
+          cp -R dist/. site/
+          cp -R source-preview/dist/. site/preview/
 
       - name: Upload built application
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./dist
+          path: ./site
 
   deploy:
     environment:
