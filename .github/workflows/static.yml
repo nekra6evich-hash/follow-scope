@@ -39,7 +39,7 @@ jobs:
       - name: Checkout OCR preview branch
         uses: actions/checkout@v4
         with:
-          ref: improve/ocr-multilingual-2026-12-18
+          ref: improve/phone-first-recognition
           path: source-preview
 
       - name: Build OCR preview
