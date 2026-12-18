@@ -228,7 +228,7 @@ async function findBusinessCandidates(signals,target){
   const b=signals.business||{},name=b.name||signals.names[0]||"",scoped={...signals,names:uniq([name,...signals.names]),addresses:uniq([b.fullAddress,...signals.addresses]),city:b.city||signals.city};
   const queries=uniq([[name,b.fullAddress].filter(Boolean).join(", "),[name,b.city].filter(Boolean).join(", "),name]).filter(Boolean);
   const accepted=[];
-  for(const poland of[true,false]){
+  for(const poland of(polishContext(scoped)?[true]:[true,false])){
     for(const query of queries){
       const hits=await businessSearchSources(query,poland,scoped);
       for(const item of hits)if(candidateAllowed(item,scoped,target)){
