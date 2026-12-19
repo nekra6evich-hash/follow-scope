@@ -205,11 +205,18 @@ export function photonAddressCandidate(feature,signals){
   if(validation.hardFail||validation.score<.8)return null;
   return{...item,nameMatch:1,addressMatch:validation.score,score:1200+validation.score*100};
 }
-async function photonAddressFallback(signals){
+export function photonAddressQueries(signals){
   const b=signals.business||{};
-  if(!b.complete||!b.fullAddress)return null;
-  const features=await photon(b.fullAddress,polishContext(signals),2500);
-  return features.map(feature=>photonAddressCandidate(feature,signals)).filter(Boolean).sort((a,b)=>b.score-a.score)[0]||null;
+  if(!b.complete||!b.street)return [];
+  const baseHouse=normalizeHouse(b.house).split("/")[0];
+  const baseAddress=[[b.street,baseHouse].filter(Boolean).join(" "),[b.postcode,b.city||signals.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return uniq([b.fullAddress,baseAddress,[[b.street,b.postcode].filter(Boolean).join(" "),b.city||signals.city].filter(Boolean).join(", "),[b.street,b.city||signals.city].filter(Boolean).join(", ")]).filter(Boolean).slice(0,4);
+}
+async function photonAddressFallback(signals){
+  const queries=photonAddressQueries(signals);
+  if(!queries.length)return null;
+  const responses=await Promise.all(queries.map(query=>photon(query,polishContext(signals),2500).catch(()=>[])));
+  return responses.flat().map(feature=>photonAddressCandidate(feature,signals)).filter(Boolean).sort((a,b)=>b.score-a.score)[0]||null;
 }
 function nameValidation(expected,item,target){
   const candidate=item.name||"";
