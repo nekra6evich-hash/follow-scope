@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSignals, rankSearchNames } from "../src/placeSearch.js";
+import { extractSignals, photonAddressCandidate, rankSearchNames } from "../src/placeSearch.js";
 
 const cases = [
   {
@@ -91,4 +91,25 @@ test("keeps a short street when a Polish street marker is present", () => {
   const signals = extractSignals("Fit Cake\nal. Brzóz 39");
   assert.equal(signals.business?.street, "Brzóz");
   assert.equal(signals.business?.house, "39");
+});
+
+test("uses an exact geocoded address when the named business is not indexed", () => {
+  const signals = extractSignals("Rost Kebab\\nKebab\\nPowązkowska 40/11, 01-797 Warszawa");
+  const candidate = photonAddressCandidate({
+    properties: { street: "Powązkowska", housenumber: "40", postcode: "01-797", city: "Warszawa", countrycode: "pl" },
+    geometry: { coordinates: [20.95, 52.26] },
+  }, signals);
+  assert.equal(candidate?.name, "Rost Kebab");
+  assert.equal(candidate?.address, "Powązkowska 40, 01-797 Warszawa");
+  assert.equal(candidate?.lat, 52.26);
+  assert.equal(candidate?.lng, 20.95);
+});
+
+test("rejects a geocoded address with a different house number", () => {
+  const signals = extractSignals("Rost Kebab\\nKebab\\nPowązkowska 40/11, 01-797 Warszawa");
+  const candidate = photonAddressCandidate({
+    properties: { street: "Powązkowska", housenumber: "42", postcode: "01-797", city: "Warszawa", countrycode: "pl" },
+    geometry: { coordinates: [20.95, 52.26] },
+  }, signals);
+  assert.equal(candidate, null);
 });
