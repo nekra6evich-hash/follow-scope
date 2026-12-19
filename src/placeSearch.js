@@ -44,7 +44,8 @@ function looksLikeAddress(line){return /\b\d{2}-\d{3}\b/.test(line)||/\b(?:ul\.?
 function lineScore(line,index,rule){const letters=(line.match(/[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźżА-Яа-яЁё]/g)||[]).length;let score=0;if(letters>=3)score+=15;if(index<12)score+=10;if(line.length>=3&&line.length<=68)score+=8;if(/^[A-ZĄĆĘŁŃÓŚŹŻА-ЯЁ0-9][\p{L}0-9 &.'()\/-]{2,60}$/u.test(line))score+=8;if(rule?.re.test(line))score+=100;if(NOISE.test(line)||NAV_UI.test(line)||CATEGORY.test(line)||looksLikeAddress(line)||/https?:|\d+\s*(zł|pln|€|\$)|\(?\d[\d\s]{5,}\)?/.test(line))score-=100;if(line.split(" ").length>9)score-=20;return score}
 
 export function extractSignals(text){
-  const raw=String(text||""),lines=uniq(raw.split(/\r?\n/).map(clean).filter(line=>line.length>1)),rule=matchedRule(raw),postal=lines.filter(line=>/\b\d{2}-\d{3}\b/.test(line)),streetLines=lines.filter(line=>!NOISE.test(line)&&looksLikeAddress(line));
+  const raw=String(text||""),lines=uniq(raw.split(/\r?
+/).map(clean).filter(line=>line.length>1)),rule=matchedRule(raw),postal=lines.filter(line=>/\b\d{2}-\d{3}\b/.test(line)),streetLines=lines.filter(line=>!NOISE.test(line)&&looksLikeAddress(line));
   const addresses=uniq([...(rule?.address?[rule.address]:[]),...streetLines,...streetLines.flatMap(street=>postal.filter(post=>post!==street).map(post=>`${street}, ${post}`)),...postal]);
   const scored=lines.map((line,index)=>({line:normalizeName(line),score:lineScore(line,index,rule)})).filter(x=>x.score>4).sort((a,b)=>b.score-a.score);
   const business=extractBusinessStructure(raw,lines,rule),isBusiness=!['landmark','group'].includes(rule?.kind)&&["brand","food","lodging","airport","service"].includes(business.type);
@@ -128,7 +129,9 @@ function extractBusinessStructure(raw,lines,rule){
   const type=inferBusinessType(name,raw,rule);
   return{name,street:best.street,house:best.house,postcode:best.postcode,city,fullAddress,type,complete:Boolean(name&&(best.street||best.postcode))};
 }
-const FETCH_CACHE=new Map();\nconst LAST_SEARCH_TRACE=[];\nexport function getSearchTrace(){return [...LAST_SEARCH_TRACE]}
+const FETCH_CACHE=new Map();
+const LAST_SEARCH_TRACE=[];
+export function getSearchTrace(){return [...LAST_SEARCH_TRACE]}
 async function fetchJson(url,timeout=10000){LAST_SEARCH_TRACE.push(url);if(FETCH_CACHE.has(url))return FETCH_CACHE.get(url);const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetch(url,{signal:c.signal,headers:{"Accept-Language":"pl,en,ru"}});if(!r.ok)return null;const d=await r.json();FETCH_CACHE.set(url,d);return d}catch{return null}finally{clearTimeout(t)}}
 function officialAddress(item){const a=item.address||{};return[[a.road||a.pedestrian||a.square||a.neighbourhood,a.house_number].filter(Boolean).join(" "),[a.postcode,a.city||a.town||a.village||a.municipality].filter(Boolean).join(" ")].filter(Boolean).join(", ")||item.display_name||""}
 function officialName(item){const a=item.address||{};return item.name||item.namedetails?.name||a.attraction||a.museum||a.amenity||a.historic||""}
