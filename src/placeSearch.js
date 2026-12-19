@@ -39,7 +39,12 @@ const normalizeName = value => BRANDS[norm(value).replace(/\s/g,"")] || clean(va
 function charDice(a,b){a=norm(a).replace(/\s/g,"");b=norm(b).replace(/\s/g,"");if(!a||!b)return 0;if(a===b)return 1;const grams=x=>{const out=[];for(let i=0;i<x.length-1;i++)out.push(x.slice(i,i+2));return out};const A=grams(a),B=grams(b),used=new Set();let hit=0;for(const g of A){const i=B.findIndex((x,j)=>x===g&&!used.has(j));if(i>=0){used.add(i);hit++}}return 2*hit/Math.max(1,A.length+B.length)}
 function similarity(a,b){const A=tokens(a),B=tokens(b);if(!A.length||!B.length)return 0;const hit=A.filter(x=>B.some(y=>x===y||x.startsWith(y)||y.startsWith(x)||charDice(x,y)>.72)).length/A.length;return Math.max(hit,charDice(a,b)*.82)}
 function normalizeCity(text){const n=norm(text),forms=[["karpaczu","Karpacz"],["karpacz","Karpacz"],["карпаче","Karpacz"],["варшаве","Warszawa"],["варшава","Warszawa"],["варшаві","Warszawa"],["варшаву","Warszawa"],["warszawie","Warszawa"],["warszawa","Warszawa"],["warsaw","Warszawa"],["кракове","Kraków"],["кракові","Kraków"],["краков","Kraków"],["krakowie","Kraków"],["krakow","Kraków"],["wroclawiu","Wrocław"],["вроцлаві","Wrocław"],["вроцлав","Wrocław"],["wroclaw","Wrocław"],["гданськ","Gdańsk"],["гданьск","Gdańsk"],["gdansku","Gdańsk"],["gdansk","Gdańsk"],["познань","Poznań"],["poznaniu","Poznań"],["poznan","Poznań"],["пясечно","Piaseczno"],["piasecznie","Piaseczno"],["piaseczno","Piaseczno"],["gdyni","Gdynia"],["гдыня","Gdynia"],["gdynia","Gdynia"],["kielce","Kielce"],["кильце","Kielce"],["zakopane","Zakopane"],["закопане","Zakopane"],["michniowie","Michniów"],["michniow","Michniów"],["одринках","Odrynki"],["одрынки","Odrynki"],["odrynkach","Odrynki"],["odrynki","Odrynki"],["немодлин","Niemodlin"],["niemodlinie","Niemodlin"],["konstancin jeziorna","Konstancin-Jeziorna"]];for(const [from,to] of forms)if(n.includes(from))return to;return ""}
-const matchedRule = text => ENTITY_RULES.find(rule=>rule.re.test(text)) || null;
+const OCR_DATE = /\b(?:\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря|stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|wrzesnia|października|pazdziernika|listopada|grudnia|january|february|march|april|may|june|july|august|september|october|november|december)\b|20\d{2}\s*(?:г\.?|года|r\.?))|\b\d{1,2}[:.]\d{2}\b/i;
+const SOCIAL_HANDLE = /@|_/u;
+const matchedRule = text => {
+  const normalized=clean(text).replace(/\s+/g," ");
+  return ENTITY_RULES.find(rule=>rule.re.test(normalized)) || null;
+};
 const TITLE_TYPE=/\b(?:museum|muzeum|zamek|castle|palace|pałac|palac|church|kościół|kosciol|кост[её]л|музей|замок|hotel|villa|willa|marina|restaurant|restauracja|kebab|cafe|café|kawiarnia|supermarket|sklep|park|ski arena|rezerwat|reserve|zamek|farm|farma|alpaki)\b/i;
 function titleScore(value,city){
   const words=tokens(value),keys=keyTokens(value),hasType=TITLE_TYPE.test(value),candidateCity=normalizeCity(value),expectedCity=normalizeCity(city);
@@ -60,8 +65,8 @@ export function rankSearchNames(signals,limit=5){
   return uniq([...trusted,...ranked.map(item=>item.value)]).slice(0,limit);
 }
 
-function looksLikeAddress(line){return /\b\d{2}-\d{3}\b/.test(line)||/\b(?:ul\.?|aleja|al\.?|plac|pl\.?|street|road|avenue|dolina)\b/i.test(line)||/[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźżА-Яа-яЁё.-]+(?:\s+[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźżА-Яа-яЁё.-]+)*\s+\d+[A-Za-z]?(?:\/[A-Za-z0-9]+)?/.test(line)}
-function lineScore(line,index,rule){const letters=(line.match(/[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźżА-Яа-яЁё]/g)||[]).length;let score=0;if(letters>=3)score+=15;if(index<12)score+=10;if(line.length>=3&&line.length<=68)score+=8;if(/^[A-ZĄĆĘŁŃÓŚŹŻА-ЯЁ0-9][\p{L}0-9 &.'()\/-]{2,60}$/u.test(line))score+=8;if(rule?.re.test(line))score+=100;if(NOISE.test(line)||NAV_UI.test(line)||CATEGORY.test(line)||looksLikeAddress(line)||/https?:|\d+\s*(zł|pln|€|\$)|\(?\d[\d\s]{5,}\)?/.test(line))score-=100;if(line.split(" ").length>9)score-=20;return score}
+function looksLikeAddress(line){if(OCR_DATE.test(line))return false;return /\b\d{2}-\d{3}\b/.test(line)||/\b(?:ul\.?|aleja|al\.?|plac|pl\.?|street|road|avenue|dolina)\b/i.test(line)||/[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźżА-Яа-яЁё.-]+(?:\s+[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźżА-Яа-яЁё.-]+)*\s+\d+[A-Za-z]?(?:\/[A-Za-z0-9]+)?/.test(line)}
+function lineScore(line,index,rule){const letters=(line.match(/[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźżА-Яа-яЁё]/g)||[]).length;let score=0;if(letters>=3)score+=15;if(index<12)score+=10;if(line.length>=3&&line.length<=68)score+=8;if(/^[A-ZĄĆĘŁŃÓŚŹŻА-ЯЁ0-9][\p{L}0-9 &.'()\/-]{2,60}$/u.test(line))score+=8;if(rule?.re.test(line))score+=100;if(NOISE.test(line)||NAV_UI.test(line)||CATEGORY.test(line)||OCR_DATE.test(line)||looksLikeAddress(line)||/https?:|\d+\s*(zł|pln|€|\$)|\(?\d[\d\s]{5,}\)?/.test(line))score-=100;if(line.split(" ").length>9)score-=20;return score}
 
 export function extractSignals(text){
   const raw=String(text||""),lines=uniq(raw.split(/\r?\n/).map(clean).filter(line=>line.length>1)),rule=matchedRule(raw),postal=lines.filter(line=>/\b\d{2}-\d{3}\b/.test(line)),streetLines=lines.filter(line=>!NOISE.test(line)&&looksLikeAddress(line));
@@ -113,7 +118,7 @@ function parseAddressParts(value){
   return{street,house,postcode,city,fullAddress:[[street,house].filter(Boolean).join(" "),[postcode,city].filter(Boolean).join(" ")].filter(Boolean).join(", ")};
 }
 function isBusinessTitle(line){
-  if(!line||line.length<2||line.length>78||BUSINESS_UI.test(line)||NAV_UI.test(line)||CATEGORY.test(line)||BUSINESS_CATEGORY_LINE.test(line)||looksLikeAddress(line))return false;
+  if(!line||line.length<2||line.length>78||SOCIAL_HANDLE.test(line)||BUSINESS_UI.test(line)||NAV_UI.test(line)||CATEGORY.test(line)||BUSINESS_CATEGORY_LINE.test(line)||OCR_DATE.test(line)||looksLikeAddress(line)||NAV_UI.test(line)||CATEGORY.test(line)||BUSINESS_CATEGORY_LINE.test(line)||looksLikeAddress(line))return false;
   if(/https?:|\b\d{2}-\d{3}\b|\d+\s*(zł|pln|€|\$)|\(?\d[\d\s]{5,}\)?/i.test(line))return false;
   return(line.match(/[\p{L}]/gu)||[]).length>=2;
 }
@@ -125,10 +130,13 @@ function inferBusinessType(name,raw,rule){
 }
 function addressWindows(lines){
   const out=[];
+  const anchored=line=>/\b\d{2}-\d{3}\b/.test(line)||/\b(?:ul\.?|aleja|al\.?|plac|pl\.?|rondo|osiedle|os\.?|street|road|avenue)\b/i.test(line)||/[\p{L}.-]+(?:\s+[\p{L}.-]+)*\s+\d+[A-Za-z]?(?:\/[A-Za-z0-9]+)?/u.test(line);
   for(let i=0;i<lines.length;i++)for(let size=1;size<=3;size++){
+    if(!anchored(lines[i]))continue;
     const group=lines.slice(i,i+size).join(", ");
-    if(looksLikeAddress(group)||/\b\d{2}-\d{3}\b/.test(group))out.push(group);
+    if(!OCR_DATE.test(group)&&!/\b\d+\s*(?:zł|pln|€|\$|зл|грн|₽)/i.test(group)&&(looksLikeAddress(group)||/\b\d{2}-\d{3}\b/.test(group)))out.push(group);
   }
+  for(let i=1;i<lines.length;i++)if(/\b\d{2}-\d{3}\b/.test(lines[i])&&anchored(lines[i-1])&&!OCR_DATE.test(lines[i-1]))out.push(lines[i-1]+", "+lines[i]);
   return uniq(out);
 }
 function extractBusinessStructure(raw,lines,rule){
@@ -137,10 +145,10 @@ function extractBusinessStructure(raw,lines,rule){
   for(const line of cleanLines){if(BUSINESS_ALIAS.some(([re])=>re.test(line))){name=normalizeBusinessName(line);break}}
   if(!name&&rule&&["brand","food","lodging","airport","service"].includes(rule.kind))name=rule.names?.[0]||"";
   if(!name){
-    const candidates=cleanLines.map((line,index)=>{const normalized=normalizeBusinessName(line);let score=isBusinessTitle(line)?40:0;if(index<12)score+=18;if(Object.values(BUSINESS_TYPES).some(re=>re.test(line)))score+=18;if(line.split(/\s+/).length<=6)score+=8;return{line:normalized,score}}).filter(x=>x.score>44).sort((a,b)=>b.score-a.score);
+    const candidates=cleanLines.map((line,index)=>{const normalized=normalizeBusinessName(line);let score=isBusinessTitle(line)?40:0;if(index<12)score+=18;if(Object.values(BUSINESS_TYPES).some(re=>re.test(line)))score+=30;if(line.split(/\s+/).length<=6)score+=8;return{line:normalized,score}}).filter(x=>x.score>44).sort((a,b)=>b.score-a.score);
     name=candidates[0]?.line||"";
   }
-  const parsed=addressWindows(cleanLines).map(value=>parseAddressParts(value)).filter(a=>a.street||a.postcode).filter(a=>(a.street.match(/[\p{L}]/gu)||[]).length>=4&&(a.house||a.postcode)&&!BUSINESS_UI.test(a.street)&&!BUSINESS_CATEGORY_LINE.test(a.street)&&!/\b\d+[,.]\d+\b/.test(a.street));
+  const parsed=addressWindows(cleanLines).map(value=>({...parseAddressParts(value),source:value})).filter(a=>a.street||a.postcode).filter(a=>(a.street.match(/[\p{L}]/gu)||[]).length>=4&&(a.house||a.postcode)&&(a.postcode||/\b(?:ul\.?|aleja|al\.?|plac|pl\.?|rondo|osiedle|os\.?|street|road|avenue)\b/i.test(a.source)||a.street.split(/\s+/).some(word=>word.length>=5))&&!BUSINESS_UI.test(a.street)&&!BUSINESS_CATEGORY_LINE.test(a.street)&&!/\b\d+[,.]\d+\b/.test(a.street));
   parsed.sort((a,b)=>{const qa=(Boolean(a.house)*20+Boolean(a.postcode)*10+Boolean(a.city)*8)-(a.street.split(/\s+/).length>4?10:0);const qb=(Boolean(b.house)*20+Boolean(b.postcode)*10+Boolean(b.city)*8)-(b.street.split(/\s+/).length>4?10:0);return qb-qa||a.street.length-b.street.length});
   const best=parsed[0]||{street:"",house:"",postcode:"",city:"",fullAddress:""};
   const city=best.city||cleanLines.map(normalizeCity).find(Boolean)||rule?.city||"";
