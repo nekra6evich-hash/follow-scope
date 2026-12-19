@@ -111,7 +111,7 @@ export default function App(){
     window.__followScopeLastRun={fileName:file.name,ocrRuns:runs.map(({signals,text,quality})=>({signals,text,quality})),signals:sig,status:"searching",elapsedMs:Math.round(performance.now()-started)};
     setStage("Ищу найденное место");setProgress(82);
     list=await findCandidates(sig);
-    const top=list[0],weak=!top||((top.nameMatch||0)<.68&&(top.addressMatch||0)<.72);
+    const top=list[0],weak=!top||(top.nameMatch||0)<.82||(top.addressMatch||0)<.78;
     if(weak){
      fallbackUsed=true;setStage("Уточняю распознавание текста");totalPasses=3;passIndex=2;
      const result=await worker.recognize(images.fallback,{}, {text:true,tsv:true}),text=tsvAwareOCRText(result.data),signals=extractSignals(text),addressEvidence=signals.business?.complete?40:signals.addresses.some(a=>/\d/.test(a))?24:0,quality=(Number(result.data.confidence)||0)*.35+Math.min(signals.names.length,4)*7+addressEvidence+(signals.rule?12:0);
