@@ -6,7 +6,7 @@ body{font:15px system-ui;max-width:1100px;margin:20px auto;padding:0 14px;color:
 </style>
 <h1>FollowScope — сравнение распознавания</h1>
 <p class="box">Тест сравнивает два прохода Tesseract (обычная обработка) с таким же первым проходом и изменённой сегментацией второго прохода для мелкого/разбросанного текста. Скриншоты обрабатываются в браузере, не загружаются на сервер. Учитываются отдельно название, адрес и время. OCR-модель загружается с jsDelivr.</p>
-<label>Выбрать папку с 19 скриншотами: <input id="files" type="file" accept="image/*" webkitdirectory multiple></label>
+<label>Выбрать папку с 19 скриншотами: <input id="files" type="file" accept="image/*" multiple></label>
 <button id="run">Сравнить 2 режима</button><button id="save" disabled>Скачать результаты</button>
 <div id="status" class="status">Ожидаю файлы.</div><div id="summary"></div><div id="results"></div>
 <script type="module">
