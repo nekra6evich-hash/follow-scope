@@ -94,7 +94,7 @@ test("keeps a short street when a Polish street marker is present", () => {
 });
 
 test("uses an exact geocoded address when the named business is not indexed", () => {
-  const signals = extractSignals("Rost Kebab\\nKebab\\nPowązkowska 40/11, 01-797 Warszawa");
+  const signals = extractSignals("Rost Kebab\nKebab\nPowązkowska 40/11, 01-797 Warszawa");
   const candidate = photonAddressCandidate({
     properties: { street: "Powązkowska", housenumber: "40", postcode: "01-797", city: "Warszawa", countrycode: "pl" },
     geometry: { coordinates: [20.95, 52.26] },
@@ -106,7 +106,7 @@ test("uses an exact geocoded address when the named business is not indexed", ()
 });
 
 test("rejects a geocoded address with a different house number", () => {
-  const signals = extractSignals("Rost Kebab\\nKebab\\nPowązkowska 40/11, 01-797 Warszawa");
+  const signals = extractSignals("Rost Kebab\nKebab\nPowązkowska 40/11, 01-797 Warszawa");
   const candidate = photonAddressCandidate({
     properties: { street: "Powązkowska", housenumber: "42", postcode: "01-797", city: "Warszawa", countrycode: "pl" },
     geometry: { coordinates: [20.95, 52.26] },
