@@ -163,7 +163,7 @@ async function fetchJson(url,timeout=10000){LAST_SEARCH_TRACE.push(url);if(FETCH
 function officialAddress(item){const a=item.address||{};return[[a.road||a.pedestrian||a.square||a.neighbourhood,a.house_number].filter(Boolean).join(" "),[a.postcode,a.city||a.town||a.village||a.municipality].filter(Boolean).join(" ")].filter(Boolean).join(", ")||item.display_name||""}
 function officialName(item){const a=item.address||{};return item.name||item.namedetails?.name||a.attraction||a.museum||a.amenity||a.historic||""}
 export async function reverse(lat,lng){const item=await fetchJson(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&accept-language=pl,en,ru&lat=${lat}&lon=${lng}`);if(!item)throw Error("Не удалось определить адрес");const a=item.address||{};return{address:officialAddress(item),city:a.city||a.town||a.village||a.municipality||""}}
-async function photon(query,poland){const p=new URLSearchParams({q:query,lang:"pl",limit:"15"});if(poland)p.append("countrycode","PL");const d=await fetchJson(`https://photon.komoot.io/api/?${p}`);return d?.features||[]}
+async function photon(query,poland,timeout=10000){const p=new URLSearchParams({q:query,lang:"pl",limit:"15"});if(poland)p.append("countrycode","PL");const d=await fetchJson(`https://photon.komoot.io/api/?${p}`,timeout);return d?.features||[]}
 async function nominatim(query,poland){const p=new URLSearchParams({format:"jsonv2",limit:"8",addressdetails:"1",namedetails:"1",q:query});if(poland)p.set("countrycodes","pl");return await fetchJson(`https://nominatim.openstreetmap.org/search?${p}`)||[]}
 async function wiki(query,lang){const p=new URLSearchParams({action:"query",generator:"search",gsrsearch:query,gsrlimit:"6",prop:"coordinates|description",format:"json",origin:"*"});const d=await fetchJson(`https://${lang}.wikipedia.org/w/api.php?${p}`);return Object.values(d?.query?.pages||{}).filter(page=>page.coordinates?.[0])}
 function kind(name,rule){if(rule?.kind)return rule.kind;const business=inferBusinessType(name,name,null);if(business!=="other")return business;const n=norm(name);if(/muzeum|museum|barbakan|park|fontann|zamek|palac|pomnik|skit|riese|reserve|rezerwat|citadel|cytadela|morskie oko|czarny staw|dar pomorza/.test(n))return"landmark";return"other"}
@@ -191,6 +191,25 @@ function addressValidation(expected,item){
   const score=(expected.street?street*.42:0)+(expected.house?(house?0.25:0):0)+(expected.postcode?(postcode?0.18:0):0)+(expected.city?city*.15:0);
   const max=(expected.street?.42:0)+(expected.house?.25:0)+(expected.postcode?.18:0)+(expected.city?.15:0);
   return{score:max?score/max:0,hardFail,actual};
+}
+export function photonAddressCandidate(feature,signals){
+  const b=signals.business||{};
+  if(!b.complete||!b.street||(!b.house&&!b.postcode))return null;
+  const p=feature?.properties||{},coords=feature?.geometry?.coordinates||[];
+  const lng=Number(coords[0]),lat=Number(coords[1]);
+  if(!Number.isFinite(lat)||!Number.isFinite(lng))return null;
+  const street=String(p.street||"").trim(),house=String(p.housenumber||"").trim(),postcode=String(p.postcode||"").trim(),city=String(p.city||p.town||p.village||"").trim();
+  const expected={street:b.street||"",house:b.house||"",postcode:b.postcode||"",city:b.city||signals.city||""};
+  const item={name:b.name||signals.names?.[0]||"Место",address:[[street,house].filter(Boolean).join(" "),[postcode,city].filter(Boolean).join(" ")].filter(Boolean).join(", "),city,lat,lng,country:String(p.countrycode||"").toLowerCase(),type:"address",_addressParts:{street,house,postcode,city}};
+  const validation=addressValidation(expected,item);
+  if(validation.hardFail||validation.score<.8)return null;
+  return{...item,nameMatch:1,addressMatch:validation.score,score:1200+validation.score*100};
+}
+async function photonAddressFallback(signals){
+  const b=signals.business||{};
+  if(!b.complete||!b.fullAddress)return null;
+  const features=await photon(b.fullAddress,polishContext(signals),2500);
+  return features.map(feature=>photonAddressCandidate(feature,signals)).filter(Boolean).sort((a,b)=>b.score-a.score)[0]||null;
 }
 function nameValidation(expected,item,target){
   const candidate=item.name||"";
@@ -257,7 +276,7 @@ async function businessSearchSources(query,poland,signals){
 async function findBusinessCandidates(signals,target){
   const b=signals.business||{},name=b.name||signals.names[0]||"",scoped={...signals,names:uniq([name,...signals.names]),addresses:uniq([b.fullAddress,...signals.addresses]),city:b.city||signals.city};
   const queries=uniq([[name,b.fullAddress].filter(Boolean).join(", "),[name,b.city].filter(Boolean).join(", "),name]).filter(Boolean);
-  const accepted=[];
+  const accepted=[],addressFallbackPromise=photonAddressFallback(scoped);
   for(const poland of(polishContext(scoped)?[true]:[true,false])){
     for(const query of queries){
       const hits=await businessSearchSources(query,poland,scoped);
@@ -269,6 +288,8 @@ async function findBusinessCandidates(signals,target){
     }
     if(accepted.length)break;
   }
+  const photonAddress=await addressFallbackPromise;
+  if(photonAddress)accepted.push(photonAddress);
   const fallback=await validatedAddressFallback(scoped,target);
   if(fallback){fallback.name=name||fallback.name;fallback.type=`${target}-address`;accepted.push(fallback)}
   const unique=[...new Map(accepted.map(item=>[`${item.lat.toFixed(5)}|${item.lng.toFixed(5)}`,item])).values()].sort((a,b)=>b.score-a.score);
