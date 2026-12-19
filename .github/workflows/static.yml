@@ -1,5 +1,5 @@
 name: Deploy FollowScope to GitHub Pages
-# Keep the preview path in sync with the primary-title ranking preview (two OCR passes).
+# Keep the preview path in sync with the primary-title ranking and rating-noise address parsing preview (two OCR passes).
 
 on:
   push:
