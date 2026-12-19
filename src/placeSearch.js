@@ -49,7 +49,7 @@ function titleScore(value,city){
   if(hasType)score+=24;
   if(words.length>=2&&words.length<=5)score+=8;
   if(/\b(?:w|in|of|at|the|and|ul|ulica)$/i.test(String(value).trim()))score-=18;
-  if(words.length>7)score-=20;
+  if(words.length>5)score-=24;
   score-=(String(value).match(/[^\p{L}\d\s.'’-]/gu)||[]).length*6;
   if(expectedCity&&candidateCity===expectedCity&&!hasType)score-=18;
   return score;
@@ -271,7 +271,7 @@ export async function findCandidates(signals){
   if(signals.coords){const r=await reverse(signals.coords.lat,signals.coords.lng).catch(()=>({address:"",city:signals.city}));return[{name:signals.names[0]||"Место",address:r.address,city:r.city,lat:signals.coords.lat,lng:signals.coords.lng,score:999,country:"",type:"coordinates",nameMatch:1,addressMatch:1}]}
   const target=signals.business?.type||kind(signals.names[0]||"",signals.rule),names=rankSearchNames(signals,target==="group"?7:5),business=["brand","food","lodging","airport","service"].includes(target);
   if(business)return findBusinessCandidates({...signals,names},target);
-  const primarySignals={...signals,names:names.slice(0,2)};
+  const topScore=titleScore(names[0]||"",signals.city),primaryNames=signals.rule?.names?.length?names.slice(0,2):names.slice(0,2).filter((name,index)=>index===0||titleScore(name,signals.city)>=topScore-10),primarySignals={...signals,names:primaryNames};
   const businessAddress=null;
   const queries=uniq(names.flatMap(name=>[[name,signals.city].filter(Boolean).join(", "),signals.addresses[0]?[name,signals.addresses[0]].join(", "):"",name])).filter(Boolean);
   let items=[];
