@@ -10,7 +10,7 @@ const cases = [
   },
   {
     label: "LIDL with Polish street and postcode",
-    text: "Lidl\nSupermarket niskich cen\nLudwika Rydygiera 6, 01-793 Warszawa",
+    text: "Lidl\nSupermarket niskich cen\n4,0 ★ (441)\nLudwika Rydygiera 6, 01-793 Warszawa",
     name: "LIDL", type: "brand", street: "Ludwika Rydygiera", house: "6", postcode: "01-793",
   },
   {
