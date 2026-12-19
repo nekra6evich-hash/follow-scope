@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSignals } from "../src/placeSearch.js";
+import { extractSignals, rankSearchNames } from "../src/placeSearch.js";
 
 const cases = [
   {
@@ -36,4 +36,22 @@ test("Muzeum Zabawek remains in the landmark path", () => {
   const signals = extractSignals("Muzeum Zabawek w Karpaczu\nMuzeum i zabawki\nKarpacz");
   assert.ok(signals.rule?.names.includes("Muzeum Zabawek w Karpaczu"));
   assert.equal(signals.rule?.kind, "landmark");
+});
+
+test("prioritizes the recognized place title over OCR fragments and city labels", () => {
+  const names = rankSearchNames({
+    names: [
+      "Karpaczu",
+      "Zabawek w",
+      "Zabawek w Karpaczu",
+      "Muzeum Zabawek",
+      "Muzeum Q < Xx Zabawek w Karpaczu",
+    ],
+    city: "Karpacz",
+    rule: null,
+    business: null,
+  });
+  assert.equal(names[0], "Muzeum Zabawek");
+  assert.ok(!names.slice(0, 2).includes("Karpaczu"));
+  assert.ok(!names.slice(0, 2).includes("Zabawek w"));
 });
