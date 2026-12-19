@@ -3,7 +3,7 @@ import { createWorker } from "tesseract.js";
 import { MapContainer, Marker, TileLayer, ZoomControl, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { extractSignals, findCandidates, reverse } from "./placeSearch";
+import { extractSignals, findCandidates, getSearchTrace, reverse } from "./placeSearch";
 import { mergeOCRSignals } from "./ocrSignals";
 import { MapPin, Plus, Sun, Moon, Navigation, LocateFixed, Map as MapIcon, Bookmark, ChevronRight, X, Upload, Copy, Trash2, LoaderCircle, Save, Search, Utensils, Download, FileUp, Check, Camera } from "lucide-react";
 
@@ -98,8 +98,7 @@ export default function App(){
   const started=performance.now();setProcessing(true);setError("");setProgress(0);setStage("Считываю скриншот");
   try{
    const pv=await preview(file),images=await imageVariants(file),runs=[];let passIndex=0,totalPasses=2;
-   const worker=await createWorker(["eng","pol","rus","ukr"],undefined,{logger:m=>m.status==="recognizing text"&&setProgress(Math.min(99,Math.round(((passIndex+(m.progress||0))/totalPasses)*100)))});
-   let sig,list=[],fallbackUsed=false;
+   const worker=await createWorker(["eng","pol","rus","ukr"],undefined,{logger:m=>m.status==="recognizing text"&&setProgress(Math.min(99,Math.round(((passIndex+(m.progress||0))/totalPa   let sig;
    try{
     for(let i=0;i<images.standard.length;i++){
      passIndex=i;
@@ -107,23 +106,18 @@ export default function App(){
      runs.push({signals,text,quality});
     }
     sig=mergeOCRSignals(runs);
-    if(!sig||(!sig.names.length&&!sig.addresses.length&&!sig.coords))throw Error("Не удалось распознать название, адрес или координаты");
-    window.__followScopeLastRun={fileName:file.name,ocrRuns:runs.map(({signals,text,quality})=>({signals,text,quality})),signals:sig,status:"searching",elapsedMs:Math.round(performance.now()-started)};
-    setStage("Ищу найденное место");setProgress(82);
-    list=await findCandidates(sig);
-    const top=list[0],weak=!top||(top.nameMatch||0)<.82||(top.addressMatch||0)<.78;
-    if(weak){
-     fallbackUsed=true;setStage("Уточняю распознавание текста");totalPasses=3;passIndex=2;
-     const result=await worker.recognize(images.fallback,{}, {text:true,tsv:true}),text=tsvAwareOCRText(result.data),signals=extractSignals(text),addressEvidence=signals.business?.complete?40:signals.addresses.some(a=>/\d/.test(a))?24:0,quality=(Number(result.data.confidence)||0)*.35+Math.min(signals.names.length,4)*7+addressEvidence+(signals.rule?12:0);
-     runs.push({signals,text,quality});sig=mergeOCRSignals(runs);
-     const retry=await findCandidates(sig);
-     const combined=[...list,...retry];
-     list=[...new Map(combined.map(item=>[`${item.lat.toFixed(5)}|${item.lng.toFixed(5)}`,item])).values()]
-       .sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,6);
-    }
    }finally{await worker.terminate()}
-   window.__followScopeLastRun={...(window.__followScopeLastRun||{}),ocrRuns:runs.map(({signals,text,quality})=>({signals,text,quality})),signals:sig,candidates:list,status:list.length?"found":"not-found",fallbackUsed,elapsedMs:Math.round(performance.now()-started)};
+   const trace={fileName:file.name,ocrRuns:runs.map(({signals,text,quality})=>({signals,text,quality})),signals:sig,status:"searching",searchQueries:[],elapsedMs:Math.round(performance.now()-started)};
+   window.__followScopeLastRun=trace;
+   document.documentElement.setAttribute("data-follow-scope-trace",JSON.stringify(trace));
+   if(!sig||(!sig.names.length&&!sig.addresses.length&&!sig.coords))throw Error("Не удалось распознать название, адрес или координаты");
+   setStage("Ищу найденное место");setProgress(90);
+   const list=await findCandidates(sig);
+   const finalTrace={...trace,searchQueries:getSearchTrace(),candidates:list,status:list.length?"found":"not-found",elapsedMs:Math.round(performance.now()-started)};
+   window.__followScopeLastRun=finalTrace;
+   document.documentElement.setAttribute("data-follow-scope-trace",JSON.stringify(finalTrace));
    if(!list.length)throw Error("По распознанному названию и адресу место не найдено");
+о не найдено");
    setProgress(100);setPending({screenshot:pv,isFood:sig.isFood,status:"want"});setCandidates(list);setCandidateOpen(true);setAddOpen(false);
   }catch(x){if(window.__followScopeLastRun)window.__followScopeLastRun={...window.__followScopeLastRun,status:"error",error:x.message,elapsedMs:Math.round(performance.now()-started)};setError(x.message||"Ошибка распознавания")}
   finally{setProcessing(false);e.target.value=""}
