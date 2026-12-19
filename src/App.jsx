@@ -109,11 +109,13 @@ export default function App(){
     sig=mergeOCRSignals(runs);
 
    }finally{await worker.terminate()}
-   window.__followScopeLastRun={fileName:file.name,ocrRuns:runs.map(({signals,text,quality})=>({signals,text,quality})),signals:sig,status:"searching",searchQueries:[],elapsedMs:Math.round(performance.now()-started)};\n   document.documentElement.setAttribute("data-follow-scope-trace",JSON.stringify(window.__followScopeLastRun));
+   window.__followScopeLastRun={fileName:file.name,ocrRuns:runs.map(({signals,text,quality})=>({signals,text,quality})),signals:sig,status:"searching",searchQueries:[],elapsedMs:Math.round(performance.now()-started)};
+   document.documentElement.setAttribute("data-follow-scope-trace",JSON.stringify(window.__followScopeLastRun));
    if(!sig||(!sig.names.length&&!sig.addresses.length&&!sig.coords))throw Error("Не удалось распознать название, адрес или координаты");
    setStage("Ищу найденное место");setProgress(90);
    const list=await findCandidates(sig);
-   window.__followScopeLastRun={...window.__followScopeLastRun,searchQueries:getSearchTrace(),candidates:list,status:list.length?"found":"not-found",elapsedMs:Math.round(performance.now()-started)};\n   document.documentElement.setAttribute("data-follow-scope-trace",JSON.stringify(window.__followScopeLastRun));
+   window.__followScopeLastRun={...window.__followScopeLastRun,searchQueries:getSearchTrace(),candidates:list,status:list.length?"found":"not-found",elapsedMs:Math.round(performance.now()-started)};
+   document.documentElement.setAttribute("data-follow-scope-trace",JSON.stringify(window.__followScopeLastRun));
    if(!list.length)throw Error("По распознанному названию и адресу место не найдено");
    setProgress(100);setPending({screenshot:pv,isFood:sig.isFood,status:"want"});setCandidates(list);setCandidateOpen(true);setAddOpen(false);
   }catch(x){if(window.__followScopeLastRun)window.__followScopeLastRun={...window.__followScopeLastRun,status:"error",error:x.message,elapsedMs:Math.round(performance.now()-started)};setError(x.message||"Ошибка распознавания")}
