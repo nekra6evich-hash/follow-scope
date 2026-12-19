@@ -40,6 +40,26 @@ function charDice(a,b){a=norm(a).replace(/\s/g,"");b=norm(b).replace(/\s/g,"");i
 function similarity(a,b){const A=tokens(a),B=tokens(b);if(!A.length||!B.length)return 0;const hit=A.filter(x=>B.some(y=>x===y||x.startsWith(y)||y.startsWith(x)||charDice(x,y)>.72)).length/A.length;return Math.max(hit,charDice(a,b)*.82)}
 function normalizeCity(text){const n=norm(text),forms=[["karpaczu","Karpacz"],["karpacz","Karpacz"],["карпаче","Karpacz"],["варшаве","Warszawa"],["варшава","Warszawa"],["варшаві","Warszawa"],["варшаву","Warszawa"],["warszawie","Warszawa"],["warszawa","Warszawa"],["warsaw","Warszawa"],["кракове","Kraków"],["кракові","Kraków"],["краков","Kraków"],["krakowie","Kraków"],["krakow","Kraków"],["wroclawiu","Wrocław"],["вроцлаві","Wrocław"],["вроцлав","Wrocław"],["wroclaw","Wrocław"],["гданськ","Gdańsk"],["гданьск","Gdańsk"],["gdansku","Gdańsk"],["gdansk","Gdańsk"],["познань","Poznań"],["poznaniu","Poznań"],["poznan","Poznań"],["пясечно","Piaseczno"],["piasecznie","Piaseczno"],["piaseczno","Piaseczno"],["gdyni","Gdynia"],["гдыня","Gdynia"],["gdynia","Gdynia"],["kielce","Kielce"],["кильце","Kielce"],["zakopane","Zakopane"],["закопане","Zakopane"],["michniowie","Michniów"],["michniow","Michniów"],["одринках","Odrynki"],["одрынки","Odrynki"],["odrynkach","Odrynki"],["odrynki","Odrynki"],["немодлин","Niemodlin"],["niemodlinie","Niemodlin"],["konstancin jeziorna","Konstancin-Jeziorna"]];for(const [from,to] of forms)if(n.includes(from))return to;return ""}
 const matchedRule = text => ENTITY_RULES.find(rule=>rule.re.test(text)) || null;
+const TITLE_TYPE=/\\b(?:museum|muzeum|zamek|castle|palace|pałac|palac|church|kościół|kosciol|кост[её]л|музей|замок|hotel|villa|willa|marina|restaurant|restauracja|kebab|cafe|café|kawiarnia|supermarket|sklep|park|ski arena|rezerwat|reserve|zamek|farm|farma|alpaki)\\b/i;
+function titleScore(value,city){
+  const words=tokens(value),keys=keyTokens(value),hasType=TITLE_TYPE.test(value),candidateCity=normalizeCity(value),expectedCity=normalizeCity(city);
+  if(!words.length)return -100;
+  if(expectedCity&&candidateCity===expectedCity&&!hasType&&words.length<=2)return -100;
+  let score=Math.min(keys.length,4)*10;
+  if(hasType)score+=24;
+  if(words.length>=2&&words.length<=5)score+=8;
+  if(/\\b(?:w|in|of|at|the|and|ul|ulica)$/i.test(String(value).trim()))score-=18;
+  if(words.length>7)score-=20;
+  score-=(String(value).match(/[^\\p{L}\\d\\s.'’-]/gu)||[]).length*6;
+  if(expectedCity&&candidateCity===expectedCity&&!hasType)score-=18;
+  return score;
+}
+export function rankSearchNames(signals,limit=5){
+  const trusted=[...(signals.rule?.names||[]),signals.business?.name].filter(Boolean),trustedKeys=new Set(trusted.map(norm));
+  const ranked=uniq(signals.names||[]).filter(value=>!trustedKeys.has(norm(value))).map((value,index)=>({value,index,score:titleScore(value,signals.city)})).sort((a,b)=>b.score-a.score||a.index-b.index);
+  return uniq([...trusted,...ranked.map(item=>item.value)]).slice(0,limit);
+}
+
 function looksLikeAddress(line){return /\b\d{2}-\d{3}\b/.test(line)||/\b(?:ul\.?|aleja|al\.?|plac|pl\.?|street|road|avenue|dolina)\b/i.test(line)||/[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźżА-Яа-яЁё.-]+(?:\s+[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźżА-Яа-яЁё.-]+)*\s+\d+[A-Za-z]?(?:\/[A-Za-z0-9]+)?/.test(line)}
 function lineScore(line,index,rule){const letters=(line.match(/[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźżА-Яа-яЁё]/g)||[]).length;let score=0;if(letters>=3)score+=15;if(index<12)score+=10;if(line.length>=3&&line.length<=68)score+=8;if(/^[A-ZĄĆĘŁŃÓŚŹŻА-ЯЁ0-9][\p{L}0-9 &.'()\/-]{2,60}$/u.test(line))score+=8;if(rule?.re.test(line))score+=100;if(NOISE.test(line)||NAV_UI.test(line)||CATEGORY.test(line)||looksLikeAddress(line)||/https?:|\d+\s*(zł|pln|€|\$)|\(?\d[\d\s]{5,}\)?/.test(line))score-=100;if(line.split(" ").length>9)score-=20;return score}
 
@@ -249,15 +269,15 @@ async function findBusinessCandidates(signals,target){
 export async function findCandidates(signals){
   LAST_SEARCH_TRACE.length=0;
   if(signals.coords){const r=await reverse(signals.coords.lat,signals.coords.lng).catch(()=>({address:"",city:signals.city}));return[{name:signals.names[0]||"Место",address:r.address,city:r.city,lat:signals.coords.lat,lng:signals.coords.lng,score:999,country:"",type:"coordinates",nameMatch:1,addressMatch:1}]}
-  const target=signals.business?.type||kind(signals.names[0]||"",signals.rule),names=uniq([...(signals.rule?.names||[]),...signals.names]).slice(0,target==="group"?7:5),business=["brand","food","lodging","airport","service"].includes(target);
+  const target=signals.business?.type||kind(signals.names[0]||"",signals.rule),names=rankSearchNames(signals,target==="group"?7:5),business=["brand","food","lodging","airport","service"].includes(target);
   if(business)return findBusinessCandidates({...signals,names},target);
   const businessAddress=null;
   const queries=uniq(names.flatMap(name=>[[name,signals.city].filter(Boolean).join(", "),signals.addresses[0]?[name,signals.addresses[0]].join(", "):"",name])).filter(Boolean);
   let items=[];
-  for(const poland of [true,false]){const responses=await Promise.all(queries.slice(0,10).map(query=>photon(query,poland))),batch=responses.flat().map(feature=>photonCandidate(feature,{...signals,names},poland)).filter(item=>strictEnough(item,{...signals,names},target));items.push(...batch);if(batch.some(item=>item.score>=190))break}
+  for(const poland of [true,false]){const responses=await Promise.all(queries.slice(0,10).map(query=>photon(query,poland))),batch=responses.flat().map(feature=>photonCandidate(feature,primarySignals,poland)).filter(item=>strictEnough(item,primarySignals,target));items.push(...batch);if(batch.some(item=>item.score>=190))break}
   // Landmark branch intentionally unchanged.
-  if(target==="landmark"||target==="group")for(const lang of ["pl","en","ru"]){const pages=(await Promise.all(names.slice(0,5).map(name=>wiki(name,lang)))).flat();for(const page of pages){const label=`${page.title} ${page.description||""}`,nameMatch=Math.max(...names.map(name=>nameStrength(name,page.title,label)),0);if(nameMatch>=(target==="group"?.36:.56))items.push({name:page.title,address:page.description||"",city:signals.city,lat:page.coordinates[0].lat,lng:page.coordinates[0].lon,score:nameMatch*290+65,country:"",type:"landmark",nameMatch,addressMatch:0})}}
-  if(!items.some(item=>item.score>=175)&&!business)for(const poland of [true,false]){for(const query of queries.slice(0,6)){for(const h of await nominatim(query,poland)){const a=h.address||{},name=officialName(h)||names[0],address=officialAddress(h),city=a.city||a.town||a.village||a.municipality||"",nameMatch=Math.max(...names.map(value=>nameStrength(value,name,address)),0),addressMatch=Math.max(0,...signals.addresses.map(value=>similarity(value,address))),candidate={name,address,city,lat:Number(h.lat),lng:Number(h.lon),score:nameMatch*300+addressMatch*250+(String(a.country_code||"").toLowerCase()==="pl"?45:0),country:a.country_code||"",type:h.type||h.class||"",nameMatch,addressMatch};if(strictEnough(candidate,{...signals,names},target))items.push(candidate)}}if(items.some(item=>item.score>=175))break}
+  if(target==="landmark"||target==="group")for(const lang of ["pl","en","ru"]){const pages=(await Promise.all(names.slice(0,5).map(name=>wiki(name,lang)))).flat();for(const page of pages){const label=`${page.title} ${page.description||""}`,nameMatch=Math.max(...primarySignals.names.map(name=>nameStrength(name,page.title,label)),0);if(nameMatch>=(target==="group"?.36:.56))items.push({name:page.title,address:page.description||"",city:signals.city,lat:page.coordinates[0].lat,lng:page.coordinates[0].lon,score:nameMatch*290+65,country:"",type:"landmark",nameMatch,addressMatch:0})}}
+  if(!items.some(item=>item.score>=175)&&!business)for(const poland of [true,false]){for(const query of queries.slice(0,6)){for(const h of await nominatim(query,poland)){const a=h.address||{},name=officialName(h)||names[0],address=officialAddress(h),city=a.city||a.town||a.village||a.municipality||"",nameMatch=Math.max(...primarySignals.names.map(value=>nameStrength(value,name,address)),0),addressMatch=Math.max(0,...signals.addresses.map(value=>similarity(value,address))),candidate={name,address,city,lat:Number(h.lat),lng:Number(h.lon),score:nameMatch*300+addressMatch*250+(String(a.country_code||"").toLowerCase()==="pl"?45:0),country:a.country_code||"",type:h.type||h.class||"",nameMatch,addressMatch};if(strictEnough(candidate,primarySignals,target))items.push(candidate)}}if(items.some(item=>item.score>=175))break}
   if(businessAddress)items.unshift(businessAddress);else{const fallback=await addressFallback({...signals,names});if(fallback)items.push(fallback)}
   return [...new Map(items.map(item=>[`${item.lat.toFixed(5)}|${item.lng.toFixed(5)}`,item])).values()].sort((a,b)=>b.score-a.score).slice(0,target==="group"?8:6);
 }
