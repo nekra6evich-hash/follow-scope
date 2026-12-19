@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createWorker } from "tesseract.js";
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
@@ -97,12 +97,12 @@ export default function AndroidOcrLab() {
     return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : 0;
   };
 
-  const start = async () => {
+  const start = async (inputFiles = files) => {
     if (!Capacitor.isNativePlatform()) {
       setStatus("Эта проверка доступна только в Android-прототипе.");
       return;
     }
-    if (!files.length) {
+    if (!inputFiles.length) {
       setStatus("Сначала выбери скриншоты.");
       return;
     }
@@ -116,8 +116,9 @@ export default function AndroidOcrLab() {
       const initStart = performance.now();
       worker = await createWorker(["eng", "pol", "rus"]);
       setInit((previous) => ({ ...previous, tesseract: Math.round(performance.now() - initStart) }));
-      for (let index = 0; index < files.length; index += 1) {
-        const file = files[index];
+      const collectedRows = [];
+      for (let index = 0; index < inputFiles.length; index += 1) {
+        const file = inputFiles[index];
         const id = benchmarkId(file.name);
         const row = { file: file.name, gt: gt[id], errors: {} };
         try {
@@ -151,11 +152,14 @@ export default function AndroidOcrLab() {
         } catch (error) {
           row.errors.image = error?.message || String(error);
         }
+        collectedRows.push(row);
         setRows((previous) => [...previous, row]);
         setProgress(index + 1);
-        setStatus("Обработано " + (index + 1) + " из " + files.length + ".");
+        setStatus("Обработано " + (index + 1) + " из " + inputFiles.length + ".");
       }
-      setStatus("Готово: " + files.length + " изображений. Карта не проверялась.");
+      const summary = Object.fromEntries(["tesseract", "mlkit"].map((engine) => [engine, { names: collectedRows.filter((row) => row.gt && hit(row[engine]?.text, row.gt.name)).length, addresses: collectedRows.filter((row) => row.gt?.address && hit(row[engine]?.text, row.gt.address)).length, avgMs: Math.round(collectedRows.reduce((sum, row) => sum + (row[engine]?.ms || 0), 0) / Math.max(1, collectedRows.filter((row) => row[engine]?.ms).length)) }]));
+      console.log("OCR_BENCHMARK_RESULT=" + JSON.stringify({ summary, rows: collectedRows.map((row) => ({ file: row.file, name: row.gt?.name?.[0], addressExpected: row.gt?.address || [], tesseract: row.tesseract, mlkit: row.mlkit, errors: row.errors })) }));
+      setStatus("Готово: " + inputFiles.length + " изображений. Карта не проверялась.");
     } catch (error) {
       setStatus("Ошибка запуска OCR: " + (error?.message || String(error)));
     } finally {
@@ -163,6 +167,25 @@ export default function AndroidOcrLab() {
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const bundled = await Promise.all(Object.keys(gt).map(async (id) => {
+        const filename = "codex-clipboard-" + id + ".png";
+        const response = await fetch("./benchmark-images/" + filename);
+        if (!response.ok) throw new Error("Не найден файл теста: " + filename);
+        return new File([await response.blob()], filename, { type: "image/png" });
+      }));
+      if (!cancelled) {
+        setFiles(bundled);
+        await start(bundled);
+      }
+    })().catch((error) => {
+      if (!cancelled) setStatus("Автотест не запустился: " + (error?.message || String(error)));
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   return (
     <main style={{ maxWidth: 1050, margin: "0 auto", padding: 18, fontFamily: "system-ui,sans-serif", color: "#182033" }}>
