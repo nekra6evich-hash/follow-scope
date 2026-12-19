@@ -1,5 +1,5 @@
 name: Deploy FollowScope to GitHub Pages
-# Keep the preview path in sync with the diagnostics-only OCR branch with two passes.
+# Keep the preview path in sync with the primary-title ranking preview (two OCR passes).
 
 on:
   push:
