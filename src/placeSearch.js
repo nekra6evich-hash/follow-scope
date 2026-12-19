@@ -128,8 +128,8 @@ function extractBusinessStructure(raw,lines,rule){
   const type=inferBusinessType(name,raw,rule);
   return{name,street:best.street,house:best.house,postcode:best.postcode,city,fullAddress,type,complete:Boolean(name&&(best.street||best.postcode))};
 }
-const FETCH_CACHE=new Map();
-async function fetchJson(url,timeout=10000){if(FETCH_CACHE.has(url))return FETCH_CACHE.get(url);const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetch(url,{signal:c.signal,headers:{"Accept-Language":"pl,en,ru"}});if(!r.ok)return null;const d=await r.json();FETCH_CACHE.set(url,d);return d}catch{return null}finally{clearTimeout(t)}}
+const FETCH_CACHE=new Map();\nconst LAST_SEARCH_TRACE=[];\nexport function getSearchTrace(){return [...LAST_SEARCH_TRACE]}
+async function fetchJson(url,timeout=10000){LAST_SEARCH_TRACE.push(url);if(FETCH_CACHE.has(url))return FETCH_CACHE.get(url);const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetch(url,{signal:c.signal,headers:{"Accept-Language":"pl,en,ru"}});if(!r.ok)return null;const d=await r.json();FETCH_CACHE.set(url,d);return d}catch{return null}finally{clearTimeout(t)}}
 function officialAddress(item){const a=item.address||{};return[[a.road||a.pedestrian||a.square||a.neighbourhood,a.house_number].filter(Boolean).join(" "),[a.postcode,a.city||a.town||a.village||a.municipality].filter(Boolean).join(" ")].filter(Boolean).join(", ")||item.display_name||""}
 function officialName(item){const a=item.address||{};return item.name||item.namedetails?.name||a.attraction||a.museum||a.amenity||a.historic||""}
 export async function reverse(lat,lng){const item=await fetchJson(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&accept-language=pl,en,ru&lat=${lat}&lon=${lng}`);if(!item)throw Error("Не удалось определить адрес");const a=item.address||{};return{address:officialAddress(item),city:a.city||a.town||a.village||a.municipality||""}}
