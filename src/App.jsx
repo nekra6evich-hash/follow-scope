@@ -103,6 +103,9 @@ export default function App(){
    try{
     for(let i=0;i<images.standard.length;i++){
      passIndex=i;
+     // A normal page layout is best for structured Google Maps panels. Sparse-text mode
+     // catches tiny captions and scattered Instagram overlays missed by that first pass.
+     if(i===1)await worker.setParameters({tessedit_pageseg_mode:"11"});
      const result=await worker.recognize(images.standard[i],{}, {text:true,tsv:true}),text=tsvAwareOCRText(result.data),signals=extractSignals(text),addressEvidence=signals.business?.complete?40:signals.addresses.some(a=>/\d/.test(a))?24:0,quality=(Number(result.data.confidence)||0)*.35+Math.min(signals.names.length,4)*7+addressEvidence+(signals.rule?12:0);
      runs.push({signals,text,quality});
     }
