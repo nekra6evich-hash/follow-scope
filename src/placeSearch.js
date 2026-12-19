@@ -247,7 +247,7 @@ async function findBusinessCandidates(signals,target){
   const unique=[...new Map(accepted.map(item=>[`${item.lat.toFixed(5)}|${item.lng.toFixed(5)}`,item])).values()].sort((a,b)=>b.score-a.score);
   return unique.slice(0,6);
 }
-export async function findCandidates(signals){
+export async function findCandidates(signals){\n  LAST_SEARCH_TRACE.length=0;
   if(signals.coords){const r=await reverse(signals.coords.lat,signals.coords.lng).catch(()=>({address:"",city:signals.city}));return[{name:signals.names[0]||"Место",address:r.address,city:r.city,lat:signals.coords.lat,lng:signals.coords.lng,score:999,country:"",type:"coordinates",nameMatch:1,addressMatch:1}]}
   const target=signals.business?.type||kind(signals.names[0]||"",signals.rule),names=uniq([...(signals.rule?.names||[]),...signals.names]).slice(0,target==="group"?7:5),business=["brand","food","lodging","airport","service"].includes(target);
   if(business)return findBusinessCandidates({...signals,names},target);
