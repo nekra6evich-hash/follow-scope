@@ -158,7 +158,8 @@ export default function AndroidOcrLab() {
         setStatus("Обработано " + (index + 1) + " из " + inputFiles.length + ".");
       }
       const summary = Object.fromEntries(["tesseract", "mlkit"].map((engine) => [engine, { names: collectedRows.filter((row) => row.gt && hit(row[engine]?.text, row.gt.name)).length, addresses: collectedRows.filter((row) => row.gt?.address && hit(row[engine]?.text, row.gt.address)).length, avgMs: Math.round(collectedRows.reduce((sum, row) => sum + (row[engine]?.ms || 0), 0) / Math.max(1, collectedRows.filter((row) => row[engine]?.ms).length)) }]));
-      console.log("OCR_BENCHMARK_RESULT=" + JSON.stringify({ summary, rows: collectedRows.map((row) => ({ file: row.file, name: row.gt?.name?.[0], addressExpected: row.gt?.address || [], tesseract: row.tesseract, mlkit: row.mlkit, errors: row.errors })) }));
+      console.log("OCR_BENCHMARK_SUMMARY=" + JSON.stringify(summary));
+      collectedRows.forEach((row) => console.log("OCR_BENCHMARK_ROW=" + JSON.stringify({ file: row.file, expectedName: row.gt?.name?.[0], expectedAddress: row.gt?.address || [], tesseract: row.tesseract, mlkit: row.mlkit, errors: row.errors })));
       setStatus("Готово: " + inputFiles.length + " изображений. Карта не проверялась.");
     } catch (error) {
       setStatus("Ошибка запуска OCR: " + (error?.message || String(error)));
