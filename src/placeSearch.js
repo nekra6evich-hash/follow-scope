@@ -140,7 +140,7 @@ function extractBusinessStructure(raw,lines,rule){
     const candidates=cleanLines.map((line,index)=>{const normalized=normalizeBusinessName(line);let score=isBusinessTitle(line)?40:0;if(index<12)score+=18;if(Object.values(BUSINESS_TYPES).some(re=>re.test(line)))score+=18;if(line.split(/\s+/).length<=6)score+=8;return{line:normalized,score}}).filter(x=>x.score>44).sort((a,b)=>b.score-a.score);
     name=candidates[0]?.line||"";
   }
-  const parsed=addressWindows(cleanLines).map(value=>parseAddressParts(value)).filter(a=>a.street||a.postcode).map(a=>({...a,street:a.street.replace(/^(?:supermarket|sklep|market|restauracja|kawiarnia|cafe|kebab|hotel|wypocyczalnia kajakw|farma alpak|atrakcja turystyczna)\s+/i,"")}));
+  const parsed=addressWindows(cleanLines).map(value=>parseAddressParts(value)).filter(a=>a.street||a.postcode).filter(a=>(a.street.match(/[\p{L}]/gu)||[]).length>=4&&(a.house||a.postcode)&&!BUSINESS_UI.test(a.street)&&!BUSINESS_CATEGORY_LINE.test(a.street)&&!/\b\d+[,.]\d+\b/.test(a.street));
   parsed.sort((a,b)=>{const qa=(Boolean(a.house)*20+Boolean(a.postcode)*10+Boolean(a.city)*8)-(a.street.split(/\s+/).length>4?10:0);const qb=(Boolean(b.house)*20+Boolean(b.postcode)*10+Boolean(b.city)*8)-(b.street.split(/\s+/).length>4?10:0);return qb-qa||a.street.length-b.street.length});
   const best=parsed[0]||{street:"",house:"",postcode:"",city:"",fullAddress:""};
   const city=best.city||cleanLines.map(normalizeCity).find(Boolean)||rule?.city||"";
