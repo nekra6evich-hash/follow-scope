@@ -1,5 +1,5 @@
 name: Deploy FollowScope to GitHub Pages
-# Keep the preview path in sync with the last verified OCR branch.
+# Keep the preview path in sync with the diagnostics-only OCR branch with two passes.
 
 on:
   push:
@@ -39,7 +39,7 @@ jobs:
       - name: Checkout OCR preview branch
         uses: actions/checkout@v4
         with:
-          ref: improve/ocr-multilingual-2026-12-18
+          ref: improve/phone-first-recognition
           path: source-preview
 
       - name: Build OCR preview
