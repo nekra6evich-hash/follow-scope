@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FollowScope — OCR engine benchmark</title>
+<style>
+body{font:15px system-ui;max-width:1180px;margin:20px auto;padding:0 14px;color:#182033}button,input{font:inherit;margin:5px;padding:8px}.box{background:#f2f4f8;border-radius:10px;padding:12px}.status{font-weight:600;margin:12px 0}table{border-collapse:collapse;width:100%;margin-top:16px}th,td{border:1px solid #ccd1dc;padding:7px;text-align:left;vertical-align:top}th{position:sticky;top:0;background:#f4f5f8}pre{white-space:pre-wrap;max-width:260px;max-height:160px;overflow:auto;font:11px ui-monospace}.summary{font-size:17px;font-weight:650;margin:12px 0}.small{color:#4d596c;font-size:13px}
+</style>
+<h1>FollowScope — сравнение OCR-движков</h1>
+<p class="box">Новый отдельный эксперимент. Сравнивает текущий базовый движок Tesseract с бесплатным PaddleOCR PP-OCRv5 (польская модель). Считает отдельно совпадение названия и адреса на каждом скриншоте, а также время обработки. Файлы обрабатываются в браузере, не загружаются на сервер распознавания. Основное приложение не меняется.</p>
+<label>Выбрать 19 скриншотов: <input id="files" type="file" accept="image/*" multiple></label>
+<button id="run">Запустить сравнение</button><button id="save" disabled>Скачать результаты JSON</button>
+<div id="status" class="status">Ожидаю файлы.</div><div id="summary" class="summary"></div><div class="small" id="timing"></div><div id="results"></div>
+<script type="module">
+const gt={
+"d6a96a0f-df5b-48b2-9866-8b0395d30432":{name:["muzeum zabawek w karpaczu","muzeum zabawek karpacz"]},
+"81155d68-c765-4213-ac7f-ea805802c854":{name:["hotel palac alexandrinum","hotel palac alexancrinum"]},
+"5eaeb30e-dad8-4e1d-9184-4af27ff33a30":{name:["kajaki piaseczno jacek andrzejak"],address:["aleja brzoz 39","05 500 piaseczno"]},
+"47d21345-cfb9-4621-80d0-381c013add75":{name:["hotel warszawa"],address:["powstancow warszawy 9"]},
+"c1c5d884-c14d-4dbd-8a1d-46cb2661c1c8":{name:["zamek ksiazecy w niemodlinie"]},
+"4de6c28c-5dc1-4649-9227-feab7dc122c3":{name:["projekt riese","gory sowie"]},
+"86d11501-ec01-400c-9c4f-456f43197175":{name:["kosciol sw dominika","kosciol swietego dominika"],address:["dominikal 2","dominika 2"]},
+"40d67797-bb1d-4a67-ba39-9e166174baa6":{name:["rollza","rollza pizza"],address:["cybernetyki 3a"]},
+"cd22f451-f9bc-44db-a47e-b41acc421b32":{name:["marina diana"]},
+"01cf8ba6-53d8-48bd-9a92-d0f86b9cecf2":{name:["villa brzozowy gaj"]},
+"2aee474b-d20d-482f-90e0-f6f6c0c3ce81":{name:["alpaki warszawa dobre miejsce","farma alpak ursynow"]},
+"99adba2a-3fe3-41e9-b8f0-870963eeb4e8":{name:["skit w odrynkach"]},
+"020b1f27-b181-407c-9f2f-d4baee8f34ab":{name:["fit cake"],address:["powazkowska 40 u4","powazkowska 40 01 797"]},
+"2a619bff-68ef-43e8-a8f5-750187baf70f":{name:["morskie oko"],address:["dolina rybiego potoku","34 500 zakopane"]},
+"64a81353-7d86-40bf-8163-e6d227ce739c":{name:["czarny staw pod rysami","czarny staw under rysy"],address:["53rf 4f","34 500 zakopane"]},
+"400cdd83-0084-4713-a90e-345b08c7115f":{name:["emigration museum gdynia","muzeum emigracji w gdyni"]},
+"efef9df2-8c2d-4025-a4df-bfa2e3881659":{name:["aldi"],address:["zygmunta hubnera 1","zygmunt hubnera 1"]},
+"e4db4afd-c9e1-47c2-b53f-ae741fe73407":{name:["rost kebab"],address:["powazkowska 40 11","powazkowska 40 01 797"]},
+"0522abe7-9cec-4082-bc92-1d19d53bc916":{name:["lidl"],address:["ludwika rydygiera 6","01 793 warszawa"]}
+};
+const $=s=>document.querySelector(s), norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9а-яё]+/gi," ").replace(/\s+/g," ").trim();
+const match=(text,targets)=>Boolean(targets&&targets.some(t=>norm(text).includes(norm(t))));
+const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let rows=[];
+function render(){
+ const nameHits=(k)=>rows.filter(r=>r[k]&&r.gt&&match(r[k].text,r.gt.name)).length;
+ const addrRows=rows.filter(r=>r.gt&&r.gt.address);
+ const addrHits=k=>addrRows.filter(r=>r[k]&&match(r[k].text,r.gt.address)).length;
+ const avg=k=>{const a=rows.map(r=>r[k]?.ms).filter(Number.isFinite);return a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):0};
+ $("#summary").textContent="Названия: Tesseract "+nameHits("tess")+"/"+rows.length+" · PaddleOCR "+nameHits("paddle")+"/"+rows.length+" | Адреса: Tesseract "+addrHits("tess")+"/"+addrRows.length+" · PaddleOCR "+addrHits("paddle")+"/"+addrRows.length;
+ $("#timing").textContent="Среднее время OCR на изображение: Tesseract "+avg("tess")+" мс · PaddleOCR "+avg("paddle")+" мс. Первая загрузка модели PaddleOCR показана отдельно.";
+ $("#results").innerHTML="<table><thead><tr><th>Файл / место</th><th>Tesseract: название / адрес</th><th>PaddleOCR: название / адрес</th><th>Время Tesseract / PaddleOCR</th><th>OCR-текст Tesseract</th><th>OCR-текст PaddleOCR</th></tr></thead><tbody>"+rows.map(r=>"<tr><td>"+esc(r.file)+"<br>"+esc((r.gt?.name||[])[0]||"Не сопоставлено")+"</td><td>"+(r.tess?(match(r.tess.text,r.gt?.name)?"✅":"❌")+" / "+(r.gt?.address?(match(r.tess.text,r.gt.address)?"✅":"❌"):"адрес не проверяется"):"—")+"</td><td>"+(r.paddle?(match(r.paddle.text,r.gt?.name)?"✅":"❌")+" / "+(r.gt?.address?(match(r.paddle.text,r.gt.address)?"✅":"❌"):"адрес не проверяется"):"—")+"</td><td>"+(r.tess?.ms??"—")+" / "+(r.paddle?.ms??"—")+" мс</td><td><pre>"+esc(r.tess?.text||r.errors?.tess||"—")+"</pre></td><td><pre>"+esc(r.paddle?.text||r.errors?.paddle||"—")+"</pre></td></tr>").join("")+"</tbody></table>";
+}
+$("#run").onclick=async()=>{
+ const files=[...$("#files").files].filter(f=>f.type.startsWith("image/")).sort((a,b)=>a.name.localeCompare(b.name));
+ if(!files.length){$("#status").textContent="Сначала выберите 19 скриншотов.";return}
+ rows=files.map(f=>{const id=Object.keys(gt).find(k=>f.name.includes(k));return{file:f.name,gt:gt[id],errors:{}}});
+ $("#status").textContent="Выбрано "+files.length+" файлов. Сначала запускаю Tesseract.";$("#run").disabled=true;$("#save").disabled=true;render();
+ let worker;
+ try{
+  const {createWorker}=await import("https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/+esm");
+  worker=await createWorker(["eng","pol","rus","ukr"]);
+  for(let i=0;i<files.length;i++){const t=performance.now();try{const out=await worker.recognize(files[i]);rows[i].tess={text:out.data.text||"",ms:Math.round(performance.now()-t)}}catch(e){rows[i].errors.tess=String(e)}$("#status").textContent="Tesseract "+(i+1)+"/"+files.length;render()}
+  await worker.terminate();worker=null;
+ }catch(e){$("#status").textContent="Ошибка Tesseract: "+(e.message||e);$("#run").disabled=false;return}
+ try{
+  $("#status").textContent="Загружаю модель PaddleOCR PP-OCRv5 (первая загрузка может занять время)…";
+  const {PaddleOCR}=await import("https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm");
+  const init=performance.now();
+  const paddle=await PaddleOCR.create({lang:"pl",ocrVersion:"PP-OCRv5",worker:true,ortOptions:{backend:"wasm",wasmPaths:"https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/",numThreads:2,simd:true}});
+  const initMs=Math.round(performance.now()-init);
+  for(let i=0;i<files.length;i++){const t=performance.now();try{const [out]=await paddle.predict(files[i]);rows[i].paddle={text:(out?.items||[]).map(x=>x.text).join("\n"),ms:Math.round(performance.now()-t),metric:out?.metrics||null}}catch(e){rows[i].errors.paddle=String(e)}$("#status").textContent="PaddleOCR "+(i+1)+"/"+files.length;render()}
+  await paddle.close?.();
+  $("#status").textContent="Готово: обработано "+rows.length+" файлов; найдено соответствий с эталоном у "+rows.filter(r=>r.gt).length+" из 19.";
+  $("#timing").textContent+=" Время первой инициализации PaddleOCR: "+initMs+" мс (включает загрузку/подготовку модели).";
+ }catch(e){rows.forEach(r=>r.errors.paddle||=(e.message||String(e)));$("#status").textContent="PaddleOCR не запустился: "+(e.message||e);render()}
+ $("#save").disabled=false;$("#run").disabled=false;
+};
+$("#save").onclick=()=>{const a=document.createElement("a"),u=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:"application/json"}));a.href=u;a.download="follow-scope-ocr-engine-results.json";a.click();URL.revokeObjectURL(u)};
+</script>
