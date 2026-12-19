@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSignals, photonAddressCandidate, rankSearchNames } from "../src/placeSearch.js";
+import { extractSignals, photonAddressCandidate, photonAddressQueries, rankSearchNames } from "../src/placeSearch.js";
 
 const cases = [
   {
@@ -112,4 +112,12 @@ test("rejects a geocoded address with a different house number", () => {
     geometry: { coordinates: [20.95, 52.26] },
   }, signals);
   assert.equal(candidate, null);
+});
+
+test("searches address without apartment number as a fallback", () => {
+  const signals = extractSignals("Rost Kebab\nKebab\nPowązkowska 40/11, 01-797 Warszawa");
+  const queries = photonAddressQueries(signals);
+  assert.equal(queries[0], "Powązkowska 40/11, 01-797 Warszawa");
+  assert.ok(queries.includes("Powązkowska 40, 01-797 Warszawa"));
+  assert.ok(queries.includes("Powązkowska, Warszawa"));
 });
