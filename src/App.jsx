@@ -22,7 +22,7 @@ async function imageVariants(file,max=1800){
  const fallback=document.createElement("canvas");fallback.width=canvas.width;fallback.height=canvas.height;
  const fallbackContext=fallback.getContext("2d");fallbackContext.filter="grayscale(1) contrast(2.1) brightness(1.08)";fallbackContext.drawImage(canvas,0,0);
  const toBlob=source=>new Promise(resolve=>source.toBlob(resolve,"image/jpeg",.94));
- return{standard:[await toBlob(canvas),await toBlob(enhanced)],fallback:await toBlob(fallback)};
+ return{standard:[await toBlob(canvas),await toBlob(enhanced)]};
 }
 async function preview(file){const b=await createImageBitmap(file),s=Math.min(1,480/b.width),c=document.createElement("canvas");c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext("2d").drawImage(b,0,0,c.width,c.height);b.close();return c.toDataURL("image/jpeg",.58)}
 
@@ -98,7 +98,8 @@ export default function App(){
   const started=performance.now();setProcessing(true);setError("");setProgress(0);setStage("Считываю скриншот");
   try{
    const pv=await preview(file),images=await imageVariants(file),runs=[];let passIndex=0,totalPasses=2;
-   const worker=await createWorker(["eng","pol","rus","ukr"],undefined,{logger:m=>m.status==="recognizing text"&&setProgress(Math.min(99,Math.round(((passIndex+(m.progress||0))/totalPa   let sig;
+   const worker=await createWorker(["eng","pol","rus","ukr"],undefined,{logger:m=>m.status==="recognizing text"&&setProgress(Math.min(99,Math.round(((passIndex+(m.progress||0))/totalPasses)*100)))});
+   let sig;
    try{
     for(let i=0;i<images.standard.length;i++){
      passIndex=i;
@@ -106,18 +107,14 @@ export default function App(){
      runs.push({signals,text,quality});
     }
     sig=mergeOCRSignals(runs);
+
    }finally{await worker.terminate()}
-   const trace={fileName:file.name,ocrRuns:runs.map(({signals,text,quality})=>({signals,text,quality})),signals:sig,status:"searching",searchQueries:[],elapsedMs:Math.round(performance.now()-started)};
-   window.__followScopeLastRun=trace;
-   document.documentElement.setAttribute("data-follow-scope-trace",JSON.stringify(trace));
+   window.__followScopeLastRun={fileName:file.name,ocrRuns:runs.map(({signals,text,quality})=>({signals,text,quality})),signals:sig,status:"searching",searchQueries:[],elapsedMs:Math.round(performance.now()-started)};\n   document.documentElement.setAttribute("data-follow-scope-trace",JSON.stringify(window.__followScopeLastRun));
    if(!sig||(!sig.names.length&&!sig.addresses.length&&!sig.coords))throw Error("Не удалось распознать название, адрес или координаты");
    setStage("Ищу найденное место");setProgress(90);
    const list=await findCandidates(sig);
-   const finalTrace={...trace,searchQueries:getSearchTrace(),candidates:list,status:list.length?"found":"not-found",elapsedMs:Math.round(performance.now()-started)};
-   window.__followScopeLastRun=finalTrace;
-   document.documentElement.setAttribute("data-follow-scope-trace",JSON.stringify(finalTrace));
+   window.__followScopeLastRun={...window.__followScopeLastRun,searchQueries:getSearchTrace(),candidates:list,status:list.length?"found":"not-found",elapsedMs:Math.round(performance.now()-started)};\n   document.documentElement.setAttribute("data-follow-scope-trace",JSON.stringify(window.__followScopeLastRun));
    if(!list.length)throw Error("По распознанному названию и адресу место не найдено");
-о не найдено");
    setProgress(100);setPending({screenshot:pv,isFood:sig.isFood,status:"want"});setCandidates(list);setCandidateOpen(true);setAddOpen(false);
   }catch(x){if(window.__followScopeLastRun)window.__followScopeLastRun={...window.__followScopeLastRun,status:"error",error:x.message,elapsedMs:Math.round(performance.now()-started)};setError(x.message||"Ошибка распознавания")}
   finally{setProcessing(false);e.target.value=""}
