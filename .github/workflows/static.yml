@@ -1,5 +1,5 @@
 name: Deploy FollowScope to GitHub Pages
-# Keep the preview path in sync with the OCR feature branch.
+# Keep the preview path in sync with the weak-match OCR retry branch.
 
 on:
   push:
