@@ -49,9 +49,9 @@ function titleScore(value,city){
   if(hasType)score+=24;
   if(words.length>=2&&words.length<=5)score+=8;
   if(/\b(?:w|in|of|at|the|and|ul|ulica)$/i.test(String(value).trim()))score-=18;
-  if(words.length>5)score-=24;
+  if(words.length>4)score-=(words.length-4)*12;
   score-=(String(value).match(/[^\p{L}\d\s.'’-]/gu)||[]).length*6;
-  if(expectedCity&&candidateCity===expectedCity&&!hasType)score-=18;
+  if(expectedCity&&candidateCity===expectedCity)score-=hasType?12:35;
   return score;
 }
 export function rankSearchNames(signals,limit=5){
