@@ -1,5 +1,4 @@
 name: Deploy FollowScope to GitHub Pages
-# Keep the preview path in sync with the primary-title ranking and rating-noise address parsing preview (two OCR passes).
 
 on:
   push:
@@ -7,10 +6,7 @@ on:
       - main
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 concurrency:
   group: pages
@@ -18,51 +14,59 @@ concurrency:
 
 jobs:
   build:
+    permissions:
+      contents: read
+      pages: read
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-          cache: npm
+          # Dependency cache disabled to reduce stored data.
+
+      - name: Setup pnpm
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1
+        with:
+          install: false
+          require-lockfile: true
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Test application
+        run: pnpm test
 
       - name: Build FollowScope
-        run: npm run build
+        run: pnpm run build
 
-      - name: Checkout OCR preview branch
-        uses: actions/checkout@v4
-        with:
-          ref: improve/phone-first-recognition
-          path: source-preview
-
-      - name: Build OCR preview
-        run: |
-          cd source-preview
-          npm ci
-          npm run build -- --base /follow-scope/preview/
+      - name: Build protected preview
+        run: pnpm run build --base /follow-scope/preview/ --outDir preview-dist
 
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
 
       - name: Combine main site and preview
         run: |
           mkdir -p site/preview
           cp -R dist/. site/
-          cp -R source-preview/dist/. site/preview/
+          cp -R preview-dist/. site/preview/
 
       - name: Upload built application
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: ./site
 
   deploy:
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -73,4 +77,4 @@ jobs:
     steps:
       - name: Deploy GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e

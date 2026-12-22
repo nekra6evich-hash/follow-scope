@@ -1,0 +1,4 @@
+Warsaw places extracted and simplified from Overture Maps, release 2026-12-16.0.
+Sources include Meta and Overture (CDLA-Permissive-2.0) and Foursquare
+Open Source Places (Apache-2.0). Both licenses are included in this directory.
+https://docs.overturemaps.org/attribution/

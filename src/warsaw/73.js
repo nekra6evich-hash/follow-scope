@@ -1,0 +1,1 @@
+export default [["Fit Cake","ulica Pasaż Ursynowski 9","02-784",52.156779,21.030541,0],["Fit Cake","Ludwika Kondratowicza 27/lok. U8","03-285",52.293687,21.036184,0],["Fit Cake","Aleja Generała Antoniego Chruściela „Montera” 40","04-401",52.259812,21.162881,0]]
