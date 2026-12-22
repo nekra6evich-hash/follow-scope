@@ -920,11 +920,12 @@ async function findCandidatesInternal(signals){
 export async function wikidataCandidates(signals,request=fetchJson){
   const title=signals.printedTitle
   if(!title||signals.rule?.kind==='group'||signals.business?.type==='brand')return []
-  const language=/[іїєґ]/iu.test(title)?'uk':/\p{Script=Cyrillic}/u.test(title)?'ru'
-    :polishSearch(signals)||/[ąćęłńśźż]/iu.test(title)?'pl':'en'
+  const searchTitle=signals.rule?.kind==='landmark' ? signals.rule.names?.[0]||title : title
+  const language=/[іїєґ]/iu.test(searchTitle)?'uk':/\p{Script=Cyrillic}/u.test(searchTitle)?'ru'
+    :polishSearch(signals)||/[ąćęłńśźż]/iu.test(searchTitle)?'pl':'en'
   const api=params=>'https://www.wikidata.org/w/api.php?'+new URLSearchParams({
     format:'json',origin:'*',...params})
-  const search=await request(api({action:'wbsearchentities',search:title,language,limit:'5',type:'item'}),1500)
+  const search=await request(api({action:'wbsearchentities',search:searchTitle,language,limit:'5',type:'item'}),1500)
   const ids=(search?.search||[]).map(hit=>hit.id).filter(id=>/^Q\d+$/.test(id)).slice(0,5)
   if(!ids.length)return []
   const data=await request(api({action:'wbgetentities',ids:ids.join('|'),
@@ -976,6 +977,10 @@ export async function findCandidates(signals){
     if(place.evidence!=='name'||!norm(place.name).startsWith(words))return place
     if(!matchesLocationPostcode(signals.locationPostcode,place.address))return place
     const point=shortCodePoint(signals.locationCode,place.lat,place.lng)
-    return point?{...place,...point,coordinateCode:signals.locationCode}:place
+    // The short code identifies the cell. A nearby reverse-geocoded village
+    // is not the lake's address.
+    const printedArea=[signals.locationPostcode,signals.city].filter(Boolean).join(' ')
+    return point?{...place,...point,address:printedArea||'',
+      city:signals.city||place.city,coordinateCode:signals.locationCode}:place
   })
 }

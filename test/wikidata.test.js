@@ -32,6 +32,18 @@ test('A chain name alone never queries Wikidata for a branch',async()=>{
     ()=>{throw Error('Unexpected request')}),[])
 })
 
+test('A translated landmark searches its known local name',async()=>{
+  let search,language
+  await wikidataCandidates({printedTitle:'Czarny Staw under Rysy',city:'Zakopane',
+    rule:{kind:'landmark',names:['Czarny Staw pod Rysami']}},async url=>{
+    search=new URL(url).searchParams.get('search')
+    language=new URL(url).searchParams.get('language')
+    return {search:[]}
+  })
+  assert.equal(search,'Czarny Staw pod Rysami')
+  assert.equal(language,'pl')
+})
+
 test('a foreign venue can use the parallel Wikidata fallback',async()=>{
   const original=globalThis.fetch
   globalThis.fetch=async input=>{

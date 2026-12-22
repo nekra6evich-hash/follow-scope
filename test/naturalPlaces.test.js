@@ -78,6 +78,7 @@ test('exact Wikipedia title and printed location code resolve a natural place',a
       names:['Czarny Staw pod Rysami'],locationCode:'53RF+4F',locationPostcode:'34-500',
       rule:{kind:'landmark',names:['Czarny Staw pod Rysami']}})
     assert.equal(hit.coordinateCode,'53RF+4F')
+    assert.equal(hit.address,'34-500')
     assert.ok(Math.abs(hit.lat-49.1903125)<.000001)
   }finally{globalThis.fetch=original}
 })
